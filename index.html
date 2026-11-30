@@ -926,6 +926,15 @@
   .fs-mark { background: #ffe9a8; color: #7a5200; border-radius: 2px; }
   .fs-stat { font-size: 12px; color: var(--text-light); margin-top: 9px; min-height: 17px; }
   .fs-more-box { margin-top: 10px; text-align: center; }
+  /* ===== 图片提取（型号表格 + 文件夹 → 按型号打包 ZIP · 2026-11-30） ===== */
+  .ie-zone { border: 2px dashed var(--border); border-radius: 10px; padding: 10px 14px; margin: 10px 0; text-align: center; color: var(--text-light); font-size: 12.5px; }
+  .ie-zone input[type="file"] { margin-top: 6px; font-size: 12px; max-width: 460px; }
+  .ie-prog { font-size: 12px; color: var(--text-light); margin-top: 6px; line-height: 1.5; }
+  .ie-bar { display: flex; gap: 10px; align-items: center; flex-wrap: wrap; margin-top: 4px; }
+  .ie-res { font-size: 13px; margin-top: 10px; line-height: 1.6; }
+  .ie-tbl { border-collapse: collapse; font-size: 12px; margin-top: 8px; background: #fff; max-width: 100%; }
+  .ie-tbl th, .ie-tbl td { border: 1px solid var(--border); padding: 3px 9px; text-align: left; }
+  .ie-tbl th { background: #f4f7fa; }
   /* ===== 产品抠图：同样「预览占满整行 + 参数在下方」，四组（裁剪边距 / 识别参数 /
      识别方式 / 输出），中间那组是横铺的滑块，所以中间列留弹性宽度，两侧固定。 */
   /* ⚠️ 两侧的组**不能写死列宽**（原来是 196px / 176px / 172px）。
@@ -1598,7 +1607,7 @@
 
   <div class="toolbox" id="cutbox" style="display:none">
     <div class="tool-head">
-      <span class="tool-label">✂️ 一键抠图 · 🗂️ 框条档案检索</span>
+      <span class="tool-label">✂️ 一键抠图 · 🗂️ 框条档案检索 · 📁 图片提取</span>
       <span class="tool-note">批量读文件夹 · 自动去背景 · 原像素导出 PNG · 全部在本地运行</span>
     </div>
     <div class="tool-grid" id="cutChips"></div>
@@ -14798,12 +14807,170 @@ function buildToolFrameSearch() {
   return box;
 }
 
+// ================= 工具：图片提取（型号表格 + 图片文件夹 → 按型号打包 ZIP · 未找到给明细 CSV） =================
+// 用法：上传一份型号表（CSV/XLSX，型号在某一列）+ 选一个图片文件夹（含子文件夹），
+// 文件名里包含型号的图片**原样**打包成 ZIP 下载；没匹配到图片的型号写进「未提取明细.csv」一起放进压缩包。
+// 打包用看板自带的 zipStore（store-only、全本地，不引 JSZip）；XLSX 解析按需加载 SheetJS（要联网，CSV 不用）。
+// 匹配规则与「框条档案检索」一致：大小写 / 空格不敏感；先按文件名（不含扩展名），文件名没中再看相对路径
+// （照片按型号建子文件夹存放的情况也能命中）。
+function ieNorm(s) { return String(s == null ? '' : s).trim().toLowerCase().replace(/\s+/g, ''); }
+function ieBaseName(name) { const t = String(name || ''); const i = t.lastIndexOf('.'); return i > 0 ? t.slice(0, i) : t; }
+// 这里只**复制字节**、不解码，所以 tif / psd / heic 也照收（抠图工具的 IMG_EXT_OK_RE 是「浏览器要能解码」的清单，别混用）
+const IE_IMG_RE = /\.(jpe?g|jpe|jfif|png|apng|webp|bmp|gif|tiff?|psd|heic|heif|avif)$/i;
+// CSV 解析：去 BOM；分隔符按第一行里 Tab / 逗号谁多来定（Excel 导出的「文本文件(制表符分隔)」也能读）；
+// 引号包裹的字段里可以有逗号 / 换行 / ""（转义的双引号）。全空行丢弃。
+function ieParseCsv(text) {
+  const t = String(text == null ? '' : text).replace(/^\uFEFF/, '');
+  const head = (t.split(/\r?\n/).find(l => l.trim()) || '');
+  const del = head.split('\t').length > head.split(',').length ? '\t' : ',';
+  const rows = []; let row = [], cur = '', q = false;
+  for (let i = 0; i < t.length; i++) {
+    const c = t[i];
+    if (q) { if (c === '"') { if (t[i + 1] === '"') { cur += '"'; i++; } else q = false; } else cur += c; }
+    else if (c === '"') q = true;
+    else if (c === del) { row.push(cur); cur = ''; }
+    else if (c === '\n') { row.push(cur); rows.push(row); row = []; cur = ''; }
+    else if (c !== '\r') cur += c;
+  }
+  if (cur !== '' || row.length) { row.push(cur); rows.push(row); }
+  return rows.filter(r => r.some(v => String(v).trim() !== ''));
+}
+// 取第 col 列（0 起）当型号列：去空、归一化去重，保留第一次出现的原文
+function ieModelsFromRows(rows, col) {
+  const out = [], seen = {};
+  (rows || []).forEach(r => {
+    const raw = r && r[col] != null ? String(r[col]).trim() : '';
+    if (!raw) return;
+    const norm = ieNorm(raw);
+    if (!norm || seen[norm]) return;
+    seen[norm] = 1; out.push({ raw: raw, norm: norm });
+  });
+  return out;
+}
+// 一个文件命中了哪些型号：文件名优先，没中再看相对路径。型号互为前缀时可能命中多个（都算找到）。
+function ieFindModels(nameNorm, pathNorm, modelNorms) {
+  const hit = m => modelNorms.filter(mm => m && m.indexOf(mm) >= 0);
+  let r = hit(nameNorm);
+  if (!r.length && pathNorm) r = hit(pathNorm);
+  return r;
+}
+async function ieReadText(file) {
+  const buf = await file.arrayBuffer();
+  let t = new TextDecoder('utf-8').decode(buf);
+  if (t.indexOf('\uFFFD') >= 0) { try { t = new TextDecoder('gbk').decode(buf); } catch (_) {} }   // Excel 存的 GBK CSV 兜底
+  return t.replace(/^\uFEFF/, '');
+}
+function buildToolImgExtract() {
+  const box = document.createElement('div');
+  // ⚠️ 此刻 box 还没挂进文档，必须用 box.querySelector（全局 getElementById 找不到游离子树里的元素）
+  const $ = (id) => box.querySelector('#' + id);
+  box.innerHTML = `<h4>📁 图片提取 <small style="color:var(--text-light);font-weight:400">（型号表格 + 图片文件夹 → 按型号打包 ZIP · 未找到的型号给明细 · 全本地运行）</small></h4>
+    <div class="ie-zone">第一步 · 上传型号表格（CSV / XLSX，型号在某一列里）
+      <br><input type="file" id="ieTable" accept=".csv,.xlsx,.xls,.txt">
+      <br><label>型号列：<select id="ieCol"><option value="0">第1列</option></select></label>
+      <div class="ie-prog" id="ieTblInfo">还没选表格</div>
+    </div>
+    <div class="ie-zone">第二步 · 选择图片文件夹（含子文件夹）
+      <br><input type="file" id="ieFolder" webkitdirectory directory multiple>
+      <div class="ie-prog" id="ieDirInfo">还没选文件夹</div>
+    </div>
+    <div class="ie-bar"><button class="cu-mini" id="ieGo">开始提取并打包下载</button><span class="ie-prog" id="ieProg"></span></div>
+    <div id="ieOut"></div>`;
+  let ieRows = [], ieModels = [], ieFiles = [], ieBusy = false;
+  const syncModels = () => {
+    const c = +(($('ieCol') || {}).value || 0);
+    ieModels = ieModelsFromRows(ieRows, c);
+    const prev = ieModels.slice(0, 6).map(m => m.raw).join('、');
+    $('ieTblInfo').textContent = ieRows.length
+      ? `已读 ${ieRows.length} 行 · 提取到 ${ieModels.length} 个型号` + (prev ? '：' + prev + (ieModels.length > 6 ? ' …' : '') : '')
+      : '表格是空的（或这一列没内容）';
+  };
+  $('ieCol').onchange = syncModels;
+  $('ieTable').onchange = async (e) => {
+    const f = e.target.files && e.target.files[0];
+    if (!f) return;
+    $('ieTblInfo').textContent = '读取中…';
+    try {
+      let rows;
+      if (/\.(csv|txt)$/i.test(f.name)) rows = ieParseCsv(await ieReadText(f));
+      else {
+        const XLSX = await loadScript('https://cdn.jsdelivr.net/npm/xlsx@0.18.5/dist/xlsx.full.min.js', 'XLSX');
+        const wb = XLSX.read(await f.arrayBuffer(), { type: 'array' });
+        rows = XLSX.utils.sheet_to_json(wb.Sheets[wb.SheetNames[0]], { header: 1, raw: false, defval: '' });
+      }
+      ieRows = rows || [];
+      const nc = ieRows.reduce((a, r) => Math.max(a, r ? r.length : 0), 0);
+      const sel = $('ieCol'); sel.innerHTML = '';
+      for (let c = 0; c < nc; c++) {
+        const o = document.createElement('option'); o.value = c;
+        o.textContent = '第' + (c + 1) + '列' + (ieRows[0] && ieRows[0][c] ? '（' + String(ieRows[0][c]).slice(0, 14) + '）' : '');
+        sel.appendChild(o);
+      }
+      syncModels();
+    } catch (err) {
+      $('ieTblInfo').textContent = '读取失败：' + (err && err.message || err) + '（XLSX 要联网加载组件；也可把表格另存为 CSV 再选）';
+    }
+  };
+  $('ieFolder').onchange = (e) => {
+    ieFiles = Array.from((e.target && e.target.files) || []);
+    const imgs = ieFiles.filter(f => IE_IMG_RE.test(f.name));
+    const root = ieFiles[0] && ieFiles[0].webkitRelativePath ? ieFiles[0].webkitRelativePath.split('/')[0] : '';
+    $('ieDirInfo').textContent = ieFiles.length
+      ? (root ? '文件夹：' + root + ' · ' : '') + `共 ${ieFiles.length} 个文件，其中图片 ${imgs.length} 张`
+      : '还没选文件夹';
+  };
+  $('ieGo').onclick = async () => {
+    if (ieBusy) return;
+    const prog = $('ieProg');
+    if (!ieModels.length) { prog.textContent = '请先在第一步上传型号表格，并选好「型号列」'; return; }
+    if (!ieFiles.length) { prog.textContent = '请先在第二步选择图片文件夹'; return; }
+    const imgs = ieFiles.filter(f => IE_IMG_RE.test(f.name));
+    if (!imgs.length) { prog.textContent = '文件夹里没有图片文件（只认常见图片格式）'; return; }
+    ieBusy = true; $('ieGo').disabled = true;
+    try {
+      const mnorms = ieModels.map(m => m.norm);
+      const entries = [], found = {};
+      for (let k = 0; k < imgs.length; k++) {
+        const f = imgs[k];
+        prog.textContent = `扫描 ${k + 1}/${imgs.length} · 已提取 ${entries.length} 张`;
+        await sleep0();      // 让进度真的刷出来
+        const relRaw = (f.webkitRelativePath || f.name);
+        const rel = relRaw.split('/').slice(1).join('/') || f.name;      // 去掉根文件夹段：ZIP 里不套一层壳，也天然防重名
+        const hits = ieFindModels(ieNorm(ieBaseName(f.name)), ieNorm(relRaw.split('/').slice(1).join('/') || ''), mnorms);
+        if (!hits.length) continue;
+        entries.push({ name: rel, data: new Uint8Array(await f.arrayBuffer()) });
+        hits.forEach(h => { found[h] = (found[h] || 0) + 1; });
+      }
+      // 未提取明细：全找到时也放一个只有表头的 CSV，证明没有遗漏
+      const miss = ieModels.filter(m => !found[m.norm]);
+      const lines = ['序号,型号,结果,说明'];
+      miss.forEach((m, i) => lines.push(`${i + 1},"${String(m.raw).replace(/"/g, '""')}",未找到,文件夹里没有文件名包含该型号的图片`));
+      entries.push({ name: '未提取明细.csv', data: new TextEncoder().encode('\ufeff' + lines.join('\r\n')) });
+      const zip = zipStore(entries);
+      const nmZip = `图片提取_${stampNow()}_${entries.length - 1}张.zip`;
+      downloadBlob(new Blob([zip], { type: 'application/zip' }), nmZip);
+      const hitN = ieModels.length - miss.length;
+      let out = `<div class="ie-res">扫描 ${imgs.length} 张图片 · 提取 <b>${entries.length - 1}</b> 张 · 命中 <b>${hitN}</b>/${ieModels.length} 个型号 · 未找到 <b>${miss.length}</b> 个` +
+        (miss.length ? '（明细已放进压缩包里的 未提取明细.csv）' : '（全部找到）') + ` · 已下载 ${nmZip}</div>`;
+      if (miss.length) {
+        out += `<table class="ie-tbl"><tr><th>序号</th><th>型号</th><th>结果</th></tr>` +
+          miss.slice(0, 300).map((m, i) => `<tr><td>${i + 1}</td><td>${esc(m.raw)}</td><td>未找到</td></tr>`).join('') +
+          (miss.length > 300 ? `<tr><td colspan="3">… 其余 ${miss.length - 300} 个见压缩包里的明细 CSV</td></tr>` : '') + `</table>`;
+      }
+      $('ieOut').innerHTML = out;
+      prog.textContent = '完成';
+    } finally { ieBusy = false; $('ieGo').disabled = false; }
+  };
+  return box;
+}
+
 // ================= 抠图区块（在「实用功能中心」上方，同级） =================
 const CUTS = [
   // icon 只在 sprite 里没有对应 symbol 时兜底；框条抠图已有 ic-framecut（真实样张缩略图）所以走 SVG
   { id: 'framecut', name: '框条抠图', icon: '✂️', desc: '正面去背景 · 原像素 PNG', build: buildToolFrameCut },
   { id: 'prodcut', name: '产品抠图', badge: '调试中', icon: '🖼️', desc: '去背景 · 批量透明 PNG', build: buildToolProdCut },
   { id: 'framesearch', name: '框条档案检索', icon: '🗂️', desc: '多档案文件名 · 模糊搜 · 给路径', build: buildToolFrameSearch },
+  { id: 'imgext', name: '图片提取', icon: '📁', desc: '表格+文件夹 → 按型号打包 · 未找到给明细', build: buildToolImgExtract },
 ];
 let activeCut = null;
 function renderCutbox() {
@@ -15452,7 +15619,7 @@ if (typeof globalThis !== 'undefined') {
     switchView, tryLogin, tryRegister, doLogout, changePassword,
     loadUsers, previewUser, backToAdmin, saveData, renderBoard,
     renderToolbox, TOOLS, getActiveTool: () => activeTool, buildRecentColumn, renderAdminDemo, renderAdminView, syncAdminDemoToggle,
-    renderCutbox, CUTS, getActiveCut: () => activeCut, buildToolFrameCut, buildToolProdCut, buildToolFrameSearch, fsBuildIndex, fsSearch, fsScoreOf, fsNorm, fsSeqHit, fsSortRes, fsMark, fsDayToStr, fsFullPath, getFS: () => ({ n: FS_N, nm: FS_NM, dirs: FS_DIRS }), FS_ARCHIVES, fsResetIndex,
+    renderCutbox, CUTS, getActiveCut: () => activeCut, buildToolFrameCut, buildToolProdCut, buildToolFrameSearch, fsBuildIndex, fsSearch, fsScoreOf, fsNorm, fsSeqHit, fsSortRes, fsMark, fsDayToStr, fsFullPath, getFS: () => ({ n: FS_N, nm: FS_NM, dirs: FS_DIRS }), FS_ARCHIVES, fsResetIndex, buildToolImgExtract, ieNorm, ieParseCsv, ieModelsFromRows, ieFindModels, ieBaseName, IE_IMG_RE,
     detectStripBox, detectStripBoxRobust, detectByMaskBBox, prepareFrame, deskewCut,
     estimateSkewDeg, skewWidth, fitLineSlope, pickBody, projBody, bestBody, ownEdgeFactor, refineBody, fitBandDeg, findComponents, closeMask, morph3, scoreComponent,
     bandMaskCol, robustBgRef, cleanAnchors, secondBgRef, joinRuns, clusterComp, trustBody, medianSmooth1D, extSmooth1D, tightenBand, lumSatOf, transposeArr, normAngleDeg, narrowByStrongS,
@@ -15509,6 +15676,7 @@ init();
 // ⚠️ 每次发版要在 CHANGELOG 最上面加一条 {d:'YYYY-MM-DD', t:'本版改了什么（简述）'}，日期用当天。
 (function () {
   var CHANGELOG = [
+    { d: '2026-11-30', t: '新增「图片提取」工具（在框条档案检索后面）：上传型号表格（CSV/XLSX）+ 选图片文件夹 → 文件名含型号的图片原样打包成 ZIP 下载；没找到的型号自动生成「未提取明细.csv」一并放进压缩包（大小写/空格不敏感，全本地运行）' },
     { d: '2026-11-26b', t: '框条抠图：🔍− 改为「一键显示整张原图」—— 不再一挡一挡缩小画面（画面/红框越来越小、红边点不中 → 拖不到顶）；任何状态点一下都回到整张原图的最大适应视图，左上角绿色「整张 · 适应」标签确认状态；🔍+ 放大细调不变' },
     { d: '2026-11-26', t: '框条抠图：修「框条很高时上边升不上去」—— 红边拖到画布边自动扩展画布、红线跟着鼠标走；预览左上角新增放大镜 −/+（点 − 直接显示整张原图，再手工拖边；+ 放大细调）' },
     { d: '2026-11-16', t: '看板名称可点击标题自定义（留空恢复默认、云端同步）；日期行加农历 + 当天重要节日/节气' },
