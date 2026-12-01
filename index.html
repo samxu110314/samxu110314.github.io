@@ -1620,7 +1620,6 @@
   <div class="toolbox" id="cutbox" style="display:none">
     <div class="tool-head">
       <span class="tool-label">✂️ 一键抠图 · 🗂️ 框条档案检索 · 📁 图片提取</span>
-      <span class="tool-note">批量读文件夹 · 自动去背景 · 原像素导出 PNG · 全部在本地运行</span>
     </div>
     <div class="tool-grid" id="cutChips"></div>
     <div class="tool-panel" id="cutPanel" style="display:none"></div>
@@ -15707,6 +15706,7 @@ init();
 // ⚠️ 每次发版要在 CHANGELOG 最上面加一条 {d:'YYYY-MM-DD', t:'本版改了什么（简述）'}，日期用当天。
 (function () {
   var CHANGELOG = [
+    { d: '2026-12-01', t: '删除抠图工具区标题下的「批量读文件夹 · 自动去背景 · 原像素导出 PNG · 全部在本地运行」提示文字（用户要求，功能不变）' },
     { d: '2026-11-30c', t: '图片提取图标换成用户提供的 3D「表格 → 图片 + 绿勾」图：压成 160×160 JPEG 内联进 SVG sprite（约 7KB，不联网、不增加外部文件），CSV 与打包功能不变' },
     { d: '2026-11-30b', t: '图片提取提速：扫描改成同步纯字符串匹配（不读文件字节、每 1000 张才刷新一次进度），只对命中的图片分批并发读取再打包 —— 对齐原独立工具「先匹配、后懒加载」的逻辑。实测 6000 张 27.9 秒 → 0.02 秒、28264 张 0.15 秒；ZIP 内容、未提取明细.csv、匹配规则全不变' },
     { d: '2026-11-30', t: '新增「图片提取」工具（在框条档案检索后面）：上传型号表格（CSV/XLSX）+ 选图片文件夹 → 文件名含型号的图片原样打包成 ZIP 下载；没找到的型号自动生成「未提取明细.csv」一并放进压缩包（大小写/空格不敏感，全本地运行）' },
