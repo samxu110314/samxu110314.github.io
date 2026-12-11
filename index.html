@@ -806,11 +806,13 @@
   .tool-progress { font-size: 12.5px; color: var(--text-light); margin-top: 8px; }
   /* 色值转换 */
   .cc-list { flex: 1; min-width: 260px; }
-  .cc-row { display: flex; align-items: center; gap: 8px; padding: 4px 0; border-bottom: 1px dashed #e9edf1; font-size: 12.5px; }
+  .cc-row { display: flex; align-items: center; gap: 8px; padding: 4px 0; border-bottom: 1px dashed #e9edf1; font-size: 12.5px; flex-wrap: wrap; }
+  /* 输入面板里挂在某行下方的近似色列表：独占一行 */
+  .cc-row .cc-near-list { flex-basis: 100%; }
   .cc-row:last-child { border-bottom: none; }
   .cc-k { width: 74px; color: var(--text-light); font-size: 11.5px; flex-shrink: 0; white-space: nowrap; }
   .cc-v { flex: 1; font-variant-numeric: tabular-nums; word-break: break-all; color: var(--text); }
-  .cc-chip { width: 16px; height: 16px; border-radius: 4px; border: 1px solid var(--border); flex-shrink: 0; }
+  .cc-chip { width: 28px; height: 28px; border-radius: 6px; border: 1px solid var(--border); flex-shrink: 0; }
   .cc-chip-empty { background: transparent; border-color: transparent; }
   .cc-copy { border: 1px solid var(--border); background: #f4f7fa; border-radius: 5px; padding: 2px 8px; font-size: 11px; cursor: pointer; font-family: inherit; color: var(--text); }
   .cc-copy:hover { border-color: var(--c-sales, #3498db); color: var(--c-sales, #3498db); }
@@ -827,7 +829,7 @@
   .cc-imgbox { margin-top: 10px; display: flex; gap: 14px; align-items: flex-start; flex-wrap: wrap; }
   .cc-imgcanvas { max-width: 220px; height: auto; border-radius: 8px; border: 1px solid var(--border); }
   .cc-extract-grid { display: flex; flex-wrap: wrap; gap: 8px; flex: 1; min-width: 220px; }
-  .cc-ex { display: flex; flex-direction: column; width: 168px; padding: 9px; border: 1px solid var(--border); border-radius: 10px; background: #fff; cursor: pointer; transition: border-color .15s, box-shadow .15s; }
+  .cc-ex { display: flex; flex-direction: column; width: 232px; padding: 9px; border: 1px solid var(--border); border-radius: 10px; background: #fff; cursor: pointer; transition: border-color .15s, box-shadow .15s; }
   .cc-ex:hover { border-color: var(--c-sales, #3498db); }
   .cc-ex.on { border-color: var(--c-sales, #3498db); box-shadow: 0 0 0 2px rgba(52,152,219,.18); }
   .cc-ex-chip { height: 38px; border-radius: 7px; border: 1px solid rgba(0,0,0,.08); margin-bottom: 8px; }
@@ -835,6 +837,11 @@
   .cc-ex-hex { font-size: 13px; font-weight: 700; letter-spacing: .2px; font-variant-numeric: tabular-nums; color: var(--text); }
   .cc-ex-pct { font-size: 10px; font-style: normal; font-variant-numeric: tabular-nums; color: var(--text-light); white-space: nowrap; }
   .cc-ex-rows { display: block; margin-top: 7px; padding-top: 7px; border-top: 1px dashed var(--border); }
+  /* 传图识色：Coloro 与 Pantone 左右并排对比，中间一条竖线隔开 */
+  .cc-ex-cols { display: grid; grid-template-columns: 1fr 1fr; column-gap: 8px; }
+  .cc-ex-col { min-width: 0; }
+  .cc-ex-col + .cc-ex-col { padding-left: 8px; border-left: 1px dashed var(--border); }
+  .cc-ex-col-k { font-size: 10px; color: var(--text-light); margin-bottom: 2px; }
   .cc-ex-line { display: grid; grid-template-columns: 44px 1fr; column-gap: 6px; align-items: baseline; }
   .cc-ex-line + .cc-ex-line { margin-top: 5px; }
   .cc-ex-k { font-size: 10px; color: var(--text-light); }
@@ -849,8 +856,8 @@
   .cc-near-list.open { display: block; }
   .cc-near-row { display: flex; align-items: center; gap: 6px; font-size: 10px; line-height: 1.5; color: var(--text); }
   .cc-near-row + .cc-near-row { margin-top: 3px; }
-  .cc-near-chip { flex: none; width: 12px; height: 12px; border-radius: 3px; border: 1px solid rgba(0,0,0,.08); }
-  .cc-near-code { font-variant-numeric: tabular-nums; font-weight: 600; }
+  .cc-near-chip { flex: none; width: 18px; height: 18px; border-radius: 4px; border: 1px solid rgba(0,0,0,.08); }
+  .cc-near-code { font-variant-numeric: tabular-nums; font-weight: 600; white-space: nowrap; }
   .cc-near-de { font-variant-numeric: tabular-nums; color: var(--text-light); margin-left: auto; }
   /* 两种入口：输入色号 / 传图识色 */
   .cc-tabs { display: inline-flex; gap: 4px; padding: 3px; margin: 0 0 14px; background: #f1f5f9; border: 1px solid var(--border); border-radius: 10px; }
@@ -7521,7 +7528,7 @@ function buildToolColor() {
     if (s.charAt(0) === '#') return s;
     return /^[0-9a-fA-F]{3,8}$/.test(s) ? '#' + s : s;
   };
-  const row = (key, val, chipHex) => {
+  const row = (key, val, chipHex, nearListHtml) => {
     const d = document.createElement('div');
     d.className = 'cc-row';
     // 无色的行也占一个占位槽，保证所有行的值左边界对齐
@@ -7529,8 +7536,14 @@ function buildToolColor() {
     const chip = c
       ? `<span class="cc-chip" style="background:${c}"></span>`
       : '<span class="cc-chip cc-chip-empty"></span>';
+    // 带近似色列表时：val 末尾挂「近似」按钮，行下方放一个可折叠的近似色列表
+    const nearBtn = nearListHtml
+      ? `<span class="cc-near-btn" title="查看最接近的 3 个色值">近似</span>`
+      : '';
     d.innerHTML = `<span class="cc-k">${key}</span>` + chip +
-      `<span class="cc-v">${val}</span><button class="cc-copy">复制</button>`;
+      `<span class="cc-v">${val}${nearBtn}</span>` +
+      (nearListHtml ? `<span class="cc-near-list">${nearListHtml}</span>` : '') +
+      `<button class="cc-copy">复制</button>`;
     const btn = d.querySelector('.cc-copy');
     btn.onclick = async () => {
       const ok = await copy(String(val).replace(/<[^>]+>/g, ''));
@@ -7538,6 +7551,14 @@ function buildToolColor() {
       btn.textContent = ok ? '已复制' : '手动复制';
       setTimeout(() => { btn.textContent = old; }, 1200);
     };
+    if (nearListHtml) {
+      const nb = d.querySelector('.cc-near-btn');
+      const nl = d.querySelector('.cc-near-list');
+      nb.onclick = () => {
+        const open = nl.classList.toggle('open');
+        nb.textContent = open ? '收起' : '近似';
+      };
+    }
     return d;
   };
   // 空态 / 出错时不留任何预置颜色，避免出现「一个固定默认的色」
@@ -7587,7 +7608,12 @@ function buildToolColor() {
     list.appendChild(row('HSLA', `hsla(${hsl.h}, ${hsl.s}%, ${hsl.l}%, ${+a.toFixed(2)})`));
     list.appendChild(row('HSV', `hsv(${hsv.h}, ${hsv.s}%, ${hsv.v}%)`));
     const nco = nearestColoro(hex);
-    list.appendChild(row('Coloro 色卡', `<span style="color:${nco.dE <= 6 ? '#1e8449' : '#b03a2e'}">${nco.code}</span> · ${cssHex(nco.hex)} · ΔE ${nco.dE.toFixed(1)}${nco.dE > 6 ? '（近似）' : ''}`, nco.hex));
+    // Coloro 近似色 Top3：与传图识色卡片一致，点「近似」展开查看最接近的 3 个真实色号
+    const nco3 = nearestColoroN(hex, 3);
+    const ncoNearHtml = nco3.map(s =>
+      `<div class="cc-near-row"><span class="cc-near-chip" style="background:${s.hex}"></span><span class="cc-near-code">${s.code}</span><span class="cc-near-de">ΔE ${s.dE.toFixed(1)}</span></div>`
+    ).join('');
+    list.appendChild(row('Coloro 色卡', `<span style="color:${nco.dE <= 6 ? '#1e8449' : '#b03a2e'}">${nco.code}</span> · ${cssHex(nco.hex)} · ΔE ${nco.dE.toFixed(1)}${nco.dE > 6 ? '（近似）' : ''}`, nco.hex, ncoNearHtml));
     list.appendChild(row('Coloro 三属性', `${co.name} · 色相 ${co.hueNo} / 明度 ${co.Lv} / 彩度 ${co.Cv}（近似换算）`));
     const tcx = pt.tcx;
     if (tcx) {
@@ -7667,9 +7693,10 @@ function buildToolColor() {
         el.innerHTML = `<span class="cc-ex-chip" style="background:${hex}"></span>`
           + `<span class="cc-ex-head"><b class="cc-ex-hex">${hex}</b><i class="cc-ex-pct">${pct}%</i></span>`
           + `<span class="cc-ex-rows">`
-          + `<span class="cc-ex-line"><span class="cc-ex-k">Coloro</span><span class="cc-ex-v">${nco.code}<span class="cc-near-btn" title="查看最接近的 3 个 Coloro 色值">近似</span></span></span>`
-          + `<span class="cc-near-list">${nearRows}</span>`
-          + `<span class="cc-ex-line"><span class="cc-ex-k">Pantone</span><span class="cc-ex-v">${cCode || '—'}${tCode ? '<br>' + tCode : ''}</span></span>`
+          + `<span class="cc-ex-cols">`
+          + `<span class="cc-ex-col"><div class="cc-ex-col-k">Pantone</div><div class="cc-ex-v">${cCode || '—'}${tCode ? '<br>' + tCode : ''}</div></span>`
+          + `<span class="cc-ex-col"><div class="cc-ex-col-k">Coloro</div><div class="cc-ex-v">${nco.code}<span class="cc-near-btn" title="查看最接近的 3 个 Coloro 色值">近似</span></div><span class="cc-near-list">${nearRows}</span></span>`
+          + `</span>`
           + `</span>`
           + spFlag;
         // 点「近似」按钮：展开/收起 Top3，不触发卡片的载入转换器
@@ -15804,6 +15831,7 @@ init();
 // ⚠️ 每次发版要在 CHANGELOG 最上面加一条 {d:'YYYY-MM-DD', t:'本版改了什么（简述）'}，日期用当天。
 (function () {
   var CHANGELOG = [
+    { d: '2026-12-11d', t: '色值转换两处升级：①传图识色卡片把 Coloro 与 Pantone 从上下两行改成左右两列并排（中间竖线分隔），两个色值放一起方便肉眼对比；②输入色号面板的 Coloro 色卡行也加「近似」按钮（展开 3 个最近真实色号），色块从 16px 加大到 28px（PANTONE / PANTONE C 行同样加大），近似色号不再换行' },
     { d: '2026-12-11c', t: 'Coloro 色库从 34 个锚点扩充到 1354 个真实色号（含官方 LAB 值，来自千通彩色库涤纶色卡），近似色匹配精度大幅提升——浅青绿 #86CED1 的最近色从 ΔE 15.4 降到 2.34，肉眼几乎无法分辨' },
     { d: '2026-12-11b', t: '传图识色的每个色块卡片，Coloro 行新增「近似」按钮：点击展开最接近的 3 个真实 Coloro 色号（含 ΔE 色差，按接近程度排序），再点「收起」折叠' },
     { d: '2026-12-11', t: '修复 Coloro 色值换算错误：原来把 CIELAB 色相角(0-360°)直接当 Coloro 色相号(1-160)输出，导致「184/202」这类越界色相号。现改为①按国标 GB/T 21898 的 160 级色相区间映射正确色相号，②取色后输出最近的真实 Coloro 色卡号 + ΔE 色差（最近邻匹配），③三属性(色相/明度/彩度)标注为「近似换算」。浅青绿 PANTONE 14-4812 不再误标为 202，正确落入青绿区间(色相约 89)' },
