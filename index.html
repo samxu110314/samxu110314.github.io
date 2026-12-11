@@ -842,6 +842,16 @@
   /* 金属 / 荧光等特殊色卡标记（提示该色需专用油墨，已给出印刷替代色号）*/
   .cc-ex-flag { display: block; margin-top: 6px; padding: 2px 6px; border-radius: 5px; background: #fdf3e3; border: 1px solid #f0d9b0; font-size: 10px; line-height: 1.5; color: #9a6d00; text-align: center; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
   .cc-ex-flag.metal { background: #f0f2f5; border-color: #d6dbe2; color: #4a5560; }
+  /* Coloro 近似色入口：卡片内「近似」小按钮 + 点击展开的 Top3 近似色列表 */
+  .cc-near-btn { margin-left: 4px; padding: 0 5px; border: 1px solid var(--border); border-radius: 4px; background: #f6f8fb; color: var(--c-sales, #3498db); font-size: 9px; line-height: 15px; cursor: pointer; white-space: nowrap; user-select: none; }
+  .cc-near-btn:hover { background: #eaf2fb; border-color: var(--c-sales, #3498db); }
+  .cc-near-list { display: none; margin-top: 5px; padding: 5px 6px; border-radius: 6px; background: #f7fafc; border: 1px solid var(--border); }
+  .cc-near-list.open { display: block; }
+  .cc-near-row { display: flex; align-items: center; gap: 6px; font-size: 10px; line-height: 1.5; color: var(--text); }
+  .cc-near-row + .cc-near-row { margin-top: 3px; }
+  .cc-near-chip { flex: none; width: 12px; height: 12px; border-radius: 3px; border: 1px solid rgba(0,0,0,.08); }
+  .cc-near-code { font-variant-numeric: tabular-nums; font-weight: 600; }
+  .cc-near-de { font-variant-numeric: tabular-nums; color: var(--text-light); margin-left: auto; }
   /* 两种入口：输入色号 / 传图识色 */
   .cc-tabs { display: inline-flex; gap: 4px; padding: 3px; margin: 0 0 14px; background: #f1f5f9; border: 1px solid var(--border); border-radius: 10px; }
   .cc-tab { font-family: inherit; font-size: 12.5px; line-height: 1.4; border: none; background: transparent; color: var(--text-light); padding: 6px 16px; border-radius: 8px; cursor: pointer; white-space: nowrap; }
@@ -5745,6 +5755,14 @@ function nearestColoro(hex) {
   });
   return { code: best.code, hex: best.hex, dE: bd };
 }
+// 取色 hex → 最接近的前 n 个真实 Coloro 色号（按 ΔE 升序）
+function nearestColoroN(hex, n) {
+  const c = hexToRgb(hex), lab = srgbToLab(c.r, c.g, c.b);
+  return coloroLabCache()
+    .map(s => ({ code: s.code, hex: s.hex, dE: labDeltaE(lab, { L: s.L, a: s.a, b: s.b }) }))
+    .sort((a, b) => a.dE - b.dE)
+    .slice(0, n || 3);
+}
 
 // ===== 配色建议：按 Coloro 三属性（色相H / 明度L / 彩度C）推导 5 套方案 =====
 // ⚠️ 约定：每套方案的 colors[0] **必须就是所选主色本身**（原样，不提彩度不偏移），
@@ -7625,6 +7643,7 @@ function buildToolColor() {
         const hex = rgbToHex(c.r, c.g, c.b);
         const co = coloroOf(hex);
         const nco = nearestColoro(hex);
+        const near3 = nearestColoroN(hex, 3);
         const pt = nearestPantone(hex);
         const tcx = pt.tcx;
         const el = document.createElement('div');
@@ -7641,13 +7660,26 @@ function buildToolColor() {
         const spFlag = sp
           ? `<span class="cc-ex-flag${sp.kind === 'metallic' ? ' metal' : ''}" title="该色接近${spName}色卡 ${sp.code}，需${spName}油墨；Pantone 行的 ${cCode} 是可直接印刷的替代色号">${spName}色卡 ${sp.code}</span>`
           : '';
+        // Coloro 近似色：Top3（含首行最近色，往下再给 2 个次近）
+        const nearRows = near3.map((s, i) =>
+          `<div class="cc-near-row"><span class="cc-near-chip" style="background:${s.hex}"></span><span class="cc-near-code">${s.code}</span><span class="cc-near-de">ΔE ${s.dE.toFixed(1)}</span></div>`
+        ).join('');
         el.innerHTML = `<span class="cc-ex-chip" style="background:${hex}"></span>`
           + `<span class="cc-ex-head"><b class="cc-ex-hex">${hex}</b><i class="cc-ex-pct">${pct}%</i></span>`
           + `<span class="cc-ex-rows">`
-          + `<span class="cc-ex-line"><span class="cc-ex-k">Coloro</span><span class="cc-ex-v">${nco.code}</span></span>`
+          + `<span class="cc-ex-line"><span class="cc-ex-k">Coloro</span><span class="cc-ex-v">${nco.code}<span class="cc-near-btn" title="查看最接近的 3 个 Coloro 色值">近似</span></span></span>`
+          + `<span class="cc-near-list">${nearRows}</span>`
           + `<span class="cc-ex-line"><span class="cc-ex-k">Pantone</span><span class="cc-ex-v">${cCode || '—'}${tCode ? '<br>' + tCode : ''}</span></span>`
           + `</span>`
           + spFlag;
+        // 点「近似」按钮：展开/收起 Top3，不触发卡片的载入转换器
+        const nearBtn = el.querySelector('.cc-near-btn');
+        const nearList = el.querySelector('.cc-near-list');
+        nearBtn.onclick = (e) => {
+          if (e && e.stopPropagation) e.stopPropagation();
+          const open = nearList.classList.toggle('open');
+          nearBtn.textContent = open ? '收起' : '近似';
+        };
         el.onclick = () => {
           setMode('code');
           inEl.value = hex; alphaOverride = null; render();
@@ -15747,7 +15779,7 @@ if (typeof globalThis !== 'undefined') {
     ctOris, ctOriAllow, ctAllowClone, ctAllowText, CT_FAMS, CT_ALLOW_ALL, ctRectFits,
     ctLoadLog, ctSaveLog, CT_LOG_KEY, CT_LOG_MAX, ctLogStamp,
     hexToRgb, srgbToLab, labToLch, lchToRgbRaw, lchToHex, hexToLch, hueName, coloroName, coloroCode, coloroOf,
-    coloroHueNumber, nearestColoro, COLORO_SWATCHES, COLORO_HUE_MAP,
+    coloroHueNumber, nearestColoro, nearestColoroN, COLORO_SWATCHES, COLORO_HUE_MAP,
     HUE_ANCHORS, buildSchemes, padPalette, pickBaseColor, sheetTextColor, renderPaletteSheet, evaluatePalette, contrastRatio,
     plBindPaste,
     adminUsers, computeAdminStats, renderStatCards, renderTrend, renderRank,
@@ -15772,6 +15804,7 @@ init();
 // ⚠️ 每次发版要在 CHANGELOG 最上面加一条 {d:'YYYY-MM-DD', t:'本版改了什么（简述）'}，日期用当天。
 (function () {
   var CHANGELOG = [
+    { d: '2026-12-11b', t: '传图识色的每个色块卡片，Coloro 行新增「近似」按钮：点击展开最接近的 3 个真实 Coloro 色号（含 ΔE 色差，按接近程度排序），再点「收起」折叠' },
     { d: '2026-12-11', t: '修复 Coloro 色值换算错误：原来把 CIELAB 色相角(0-360°)直接当 Coloro 色相号(1-160)输出，导致「184/202」这类越界色相号。现改为①按国标 GB/T 21898 的 160 级色相区间映射正确色相号，②取色后输出最近的真实 Coloro 色卡号 + ΔE 色差（最近邻匹配），③三属性(色相/明度/彩度)标注为「近似换算」。浅青绿 PANTONE 14-4812 不再误标为 202，正确落入青绿区间(色相约 89)' },
     { d: '2026-12-01', t: '删除抠图工具区标题下的「批量读文件夹 · 自动去背景 · 原像素导出 PNG · 全部在本地运行」提示文字（用户要求，功能不变）' },
     { d: '2026-11-30c', t: '图片提取图标换成用户提供的 3D「表格 → 图片 + 绿勾」图：压成 160×160 JPEG 内联进 SVG sprite（约 7KB，不联网、不增加外部文件），CSV 与打包功能不变' },
