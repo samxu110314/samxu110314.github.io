@@ -872,8 +872,9 @@
   .cc-near-chip { flex: none; width: 18px; height: 18px; border-radius: 4px; border: 1px solid rgba(0,0,0,.08); }
   .cc-near-code { font-variant-numeric: tabular-nums; font-weight: 600; white-space: nowrap; }
   .cc-near-de { font-variant-numeric: tabular-nums; color: var(--text-light); margin-left: auto; }
-  /* 输入色号 / 传图识色 同页常显：传图区用标题 + 分隔线隔开 */
-  .cc-img-sec { margin-top: 18px; padding-top: 16px; border-top: 1px solid var(--border); }
+  /* 传图区在最上方；完整色值区在下方，用分隔线隔开 */
+  .cc-img-sec { margin-top: 4px; }
+  .cc-code-sec { margin-top: 18px; padding-top: 16px; border-top: 1px solid var(--border); }
   .cc-sec-title { font-size: 13px; font-weight: 600; color: var(--text); margin-bottom: 10px; }
   .cc-sec-title span { font-size: 11.5px; font-weight: 400; color: var(--text-light); margin-left: 6px; }
   .cc-idle { font-size: 12.5px; line-height: 1.7; color: var(--text-light); }
@@ -7486,7 +7487,17 @@ function lookupPantone(input) {
 function buildToolColor() {
   const box = document.createElement('div');
   box.innerHTML = `<h4>🎨 色值转换 <small style="color:var(--text-light);font-weight:400">（输入色号 / 传图识色，同页显示）</small></h4>
-    <div id="ccCodeSec">
+    <div id="ccImgSec" class="cc-img-sec">
+      <div class="cc-dropzone" id="ccDrop">
+        <label class="cc-upload"><span>📷 选择图片</span><input type="file" id="ccImg" accept="image/*" style="display:none"></label>
+        <span class="drop-tip"><i class="tip-idle">或把图片拖进来</i><i class="tip-hot">松开鼠标即可</i></span>
+        <span class="cc-dz-sub">上传后自动提取主色，并直接显示占比最高主色的完整色值；点其他色块可切换查看。</span>
+      </div>
+      <div class="tool-row" style="margin-top:10px;align-items:center"><span class="tool-out" id="ccImgOut"></span></div>
+      <div id="ccImgBox" class="cc-imgbox" style="display:none"></div>
+    </div>
+    <div id="ccCodeSec" class="cc-code-sec">
+      <div class="cc-sec-title">🎯 完整色值 <span id="ccCurHex" style="font-variant-numeric:tabular-nums"></span></div>
       <div class="tool-row">
         <input id="ccIn" value="" style="width:250px" placeholder="粘贴或输入色号：#C9A85C / rgb(201,168,92) / 876 C / 15-0942 TPG">
         <span style="color:var(--text-light);font-size:12px">取色器</span>
@@ -7498,22 +7509,13 @@ function buildToolColor() {
         <div id="ccList" class="cc-list"></div>
       </div>
     </div>
-    <div id="ccImgSec" class="cc-img-sec">
-      <div class="cc-sec-title">📷 传图识色 <span>上传图片自动提取主色，点色块即在上方的「输入色号」区显示完整色值</span></div>
-      <div class="cc-dropzone" id="ccDrop">
-        <label class="cc-upload"><span>📷 选择图片</span><input type="file" id="ccImg" accept="image/*" style="display:none"></label>
-        <span class="drop-tip"><i class="tip-idle">或把图片拖进来</i><i class="tip-hot">松开鼠标即可</i></span>
-        <span class="cc-dz-sub">上传后自动提取主色，每个色块给出 HEX / Coloro / PANTONE 色号；点击色块就在上方显示完整色值。</span>
-      </div>
-      <div class="tool-row" style="margin-top:10px;align-items:center"><span class="tool-out" id="ccImgOut"></span></div>
-      <div id="ccImgBox" class="cc-imgbox" style="display:none"></div>
-    </div>
     <div class="t-tip">两种用法：<b>输入 / 粘贴色号</b>——输入框支持 #C9A85C、C9A85C、rgb(201,168,92)、rgba(201,168,92,.5)、hsl(43,49%,57%)，也可以直接输入 <b>PANTONE 色号</b>（876 C / 4715 C / Yellow 012 C / 19-1130 TPG）；<b>传图识色</b>——上传或拖入图片自动提取主色，每个色块直接给出 HEX / Coloro / PANTONE 色号。<b>PANTONE C</b> 用的是印刷配方指南色号（1300+ 色），并且已经排除金属色（871–877 C）和荧光色（801–807 C）——这两类要用专用油墨，四色印刷印不出来，工具会把它们单独标出来，同时给出最接近的、可直接印刷的 C 卡色号。PANTONE 为基于 Lab 色差的最近色号匹配（TPG 2310 色 + C 卡 1300 色），仅供设计参考，实际印刷请以官方色卡为准。</div>`;
   const inEl = box.querySelector('#ccIn'), pick = box.querySelector('#ccPick');
   const prev = box.querySelector('#ccPrev');
   const list = box.querySelector('#ccList'), quick = box.querySelector('#ccQuick');
-  // 两区已合并同页常显；setMode 只保留「点色块后滚动到上方输入区」的作用，不再隐藏任何区
-  const setMode = () => { try { inEl.scrollIntoView({ block: 'center', behavior: 'smooth' }); } catch (_) {} };
+  const curHexLabel = box.querySelector('#ccCurHex');
+  // 两区同页常显；setMode 只保留「点色块后滚动到下方完整色值区」的作用，不再隐藏任何区
+  const setMode = () => { try { (box.querySelector('#ccCodeSec') || inEl).scrollIntoView({ block: 'start', behavior: 'smooth' }); } catch (_) {} };
   const copy = async (txt) => {
     let ok = false;
     try { if (navigator.clipboard && navigator.clipboard.writeText) { await navigator.clipboard.writeText(txt); ok = true; } } catch (_) {}
@@ -7584,6 +7586,7 @@ function buildToolColor() {
     prev.className = 'tool-swatch';
     prev.style.background = hex;
     prev.title = hex;
+    if (curHexLabel) curHexLabel.textContent = hex;
     list.innerHTML = '';
     if (codeHit) list.appendChild(row('色号', `${codeHit.code} · ${codeHit.set === 'C' ? '印刷 C 卡' : '纺织 TPG'}${codeHit.name ? ' · ' + codeHit.name : ''}`, codeHit.hex));
     list.appendChild(row('HEX', hex));
@@ -7649,7 +7652,6 @@ function buildToolColor() {
         const hex = rgbToHex(c.r, c.g, c.b);
         const co = coloroOf(hex);
         const nco = nearestColoro(hex);
-        const near3 = nearestColoroN(hex, 3);
         const pt = nearestPantone(hex);
         const tcx = pt.tcx;
         const el = document.createElement('div');
@@ -7666,10 +7668,6 @@ function buildToolColor() {
         const spFlag = sp
           ? `<span class="cc-ex-flag${sp.kind === 'metallic' ? ' metal' : ''}" title="该色接近${spName}色卡 ${sp.code}，需${spName}油墨；Pantone 行的 ${cCode} 是可直接印刷的替代色号">${spName}色卡 ${sp.code}</span>`
           : '';
-        // Coloro 近似色：Top3（含首行最近色，往下再给 2 个次近）
-        const nearRows = near3.map((s, i) =>
-          `<div class="cc-near-row"><span class="cc-near-chip" style="background:${s.hex}"></span><span class="cc-near-code">${s.code}</span><span class="cc-near-de">ΔE ${s.dE.toFixed(1)}</span></div>`
-        ).join('');
         // 顶部三色块：提取原色 / Pantone 匹配色（优先 C 卡，无则 TPG）/ Coloro 匹配色——留出间隔并排对比
         const ptChipHex = pt.c ? pt.c.hex : (tcx ? tcx.hex : hex);
         el.innerHTML = `<span class="cc-ex-chips">`
@@ -7681,19 +7679,10 @@ function buildToolColor() {
           + `<span class="cc-ex-rows">`
           + `<span class="cc-ex-cols">`
           + `<span class="cc-ex-col"><div class="cc-ex-col-k">Pantone</div><div class="cc-ex-v">${cCode || '—'}${tCode ? '<br>' + tCode : ''}</div></span>`
-          + `<span class="cc-ex-col"><div class="cc-ex-col-k">Coloro</div><div class="cc-ex-v">${nco.code}<span class="cc-near-btn" title="查看最接近的 3 个 Coloro 色值">近似</span></div><span class="cc-near-list">${nearRows}</span></span>`
+          + `<span class="cc-ex-col"><div class="cc-ex-col-k">Coloro</div><div class="cc-ex-v">${nco.code}</div></span>`
           + `</span>`
           + `</span>`
           + spFlag;
-        // 点「近似」按钮：展开/收起 Top3，不触发卡片的载入转换器
-        const nearBtn = el.querySelector('.cc-near-btn');
-        const nearList = el.querySelector('.cc-near-list');
-        nearBtn.onclick = (e) => {
-          if (e && e.stopPropagation) e.stopPropagation();
-          const open = nearList.classList.toggle('open');
-          nearBtn.classList.toggle('open', open);
-          nearBtn.textContent = open ? '收起' : '近似';
-        };
         el.onclick = () => {
           setMode('code');
           inEl.value = hex; render();
@@ -7705,7 +7694,13 @@ function buildToolColor() {
       imgBox.appendChild(cv);
       imgBox.appendChild(grid);
       imgBox.style.display = 'flex';
-      imgOut.textContent = `提取 ${colors.length} 个主色（来自 ${f.name}）· 点击任一色块可载入上方看完整色值`;
+      // 传图后自动载入占比最高的主色，完整色值直接显示在下方（无需点色块）
+      const top = colors[0];
+      inEl.value = rgbToHex(top.r, top.g, top.b);
+      render();
+      const firstCard = grid.querySelector('.cc-ex');
+      if (firstCard) firstCard.classList.add('on');
+      imgOut.textContent = `提取 ${colors.length} 个主色（来自 ${f.name}）· 已自动显示占比最高的 ${rgbToHex(top.r, top.g, top.b)}，点其他色块可切换`;
     } catch (e) {
       imgOut.textContent = '图片读取失败：' + (e && e.message ? e.message : e);
     } finally {
@@ -15818,6 +15813,7 @@ init();
 // ⚠️ 每次发版要在 CHANGELOG 最上面加一条 {d:'YYYY-MM-DD', t:'本版改了什么（简述）'}，日期用当天。
 (function () {
   var CHANGELOG = [
+    { d: '2026-12-11j', t: '色值转换布局重排：传图识色区移到最上方，完整色值区在下带标题；传图后自动显示占比最高主色的完整色值（无需点色块），并去掉传图卡片上的「近似」按钮' },
     { d: '2026-12-11i', t: '色值转换取消「输入色号 / 传图识色」tab 切换，两区同页上下常显：点色块后完整色值直接显示在上方（无需切 tab 进去），setMode 改为滚动定位' },
     { d: '2026-12-11h', t: '传图识色卡片的「近似」小按钮立体化：蓝色渐变 + 凸起阴影 + 悬停高亮 + 按下凹陷，并带 ▾/▴ 展开箭头，明确可点击' },
     { d: '2026-12-11g', t: '色值转换 Coloro 色卡行的 3 个近似色改为常显横排（去掉「近似」按钮，无需点击），色块加大（主色块 36px / 近似色块 28px）；传图识色卡片内的近似入口仍保持折叠' },
