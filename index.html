@@ -831,10 +831,11 @@
   .drop-hot .drop-tip .tip-hot { display: inline; }
   .cc-upload { display: inline-flex; align-items: center; gap: 6px; padding: 6px 14px; border: 1px solid var(--border); background: #f4f7fa; border-radius: 8px; font-size: 13px; cursor: pointer; color: var(--text); font-family: inherit; }
   .cc-upload:hover { border-color: var(--c-sales, #3498db); color: var(--c-sales, #3498db); }
-  .cc-imgbox { margin-top: 10px; display: flex; gap: 14px; align-items: flex-start; flex-wrap: wrap; }
-  .cc-imgcanvas { max-width: 220px; height: auto; border-radius: 8px; border: 1px solid var(--border); }
-  .cc-extract-grid { display: flex; flex-wrap: wrap; gap: 8px; flex: 1; min-width: 220px; }
-  .cc-ex { display: flex; flex-direction: column; width: 232px; padding: 9px; border: 1px solid var(--border); border-radius: 10px; background: #fff; cursor: pointer; transition: border-color .15s, box-shadow .15s; }
+  .cc-imgbox { margin-top: 10px; display: flex; gap: 12px; align-items: flex-start; flex-wrap: wrap; }
+  .cc-imgcanvas { max-width: 150px; height: auto; border-radius: 8px; border: 1px solid var(--border); flex-shrink: 0; }
+  /* 5 个主色卡片强制一排：缩略图缩窄 + 卡片弹性平分 + 不换行 */
+  .cc-extract-grid { display: flex; flex-wrap: nowrap; gap: 6px; flex: 1; min-width: 0; }
+  .cc-ex { display: flex; flex-direction: column; flex: 1 1 0; min-width: 0; width: auto; padding: 8px; border: 1px solid var(--border); border-radius: 10px; background: #fff; cursor: pointer; transition: border-color .15s, box-shadow .15s; }
   .cc-ex:hover { border-color: var(--c-sales, #3498db); }
   .cc-ex.on { border-color: var(--c-sales, #3498db); box-shadow: 0 0 0 2px rgba(52,152,219,.18); }
   /* 顶部三色块并排对比：提取原色 / Pantone 匹配色 / Coloro 匹配色，中间留间隔 */
@@ -15822,6 +15823,7 @@ init();
 // ⚠️ 每次发版要在 CHANGELOG 最上面加一条 {d:'YYYY-MM-DD', t:'本版改了什么（简述）'}，日期用当天。
 (function () {
   var CHANGELOG = [
+    { d: '2026-12-11l', t: '传图识色的 5 个主色卡片改为一排显示（不再第 5 个掉到第二排）：缩略图缩窄 + 卡片弹性平分宽度' },
     { d: '2026-12-11k', t: '传图识色只提取 5 个大面积主色（原 8 个），并自动过滤占比很小的黑字/深灰字（正文文字），不再把文字的黑色当成主色' },
     { d: '2026-12-11j', t: '色值转换布局重排：传图识色区移到最上方，完整色值区在下带标题；传图后自动显示占比最高主色的完整色值（无需点色块），并去掉传图卡片上的「近似」按钮' },
     { d: '2026-12-11i', t: '色值转换取消「输入色号 / 传图识色」tab 切换，两区同页上下常显：点色块后完整色值直接显示在上方（无需切 tab 进去），setMode 改为滚动定位' },
