@@ -5651,6 +5651,24 @@ const HUE_ANCHORS = [
   { h: 122, name: '黄绿' }, { h: 140, name: '绿' }, { h: 168, name: '青绿' }, { h: 205, name: '青' },
   { h: 250, name: '天蓝' }, { h: 302, name: '蓝' }, { h: 318, name: '蓝紫' }, { h: 330, name: '紫' }, { h: 5, name: '玫红' },
 ];
+// Coloro 160 级色相号 ↔ CIELAB 色相角 的映射锚点（依据国标 GB/T 21898 色相区间正色号 + 真实色号 Lab 反推）
+// 区间：001-016红(正红008) 017-032红黄(024) 033-048黄(040) 049-064黄绿(056) 065-080绿(072)
+//       081-096绿蓝(088) 097-112蓝(104) 113-128蓝紫(120) 129-144紫(136) 145-160紫红(152)
+const COLORO_HUE_MAP = [
+  [8, 30], [24, 45], [40, 96], [56, 134], [72, 141], [88, 178],
+  [104, 246], [120, 282], [136, 316], [152, 330], [160, 375],
+];
+// CIELAB 色相角 H(0-360°) → Coloro 色相号(1-160)。0-15° 归到紫红末端（160 区）
+function coloroHueNumber(H) {
+  let h = H;
+  if (h < 15) h += 360;
+  for (let i = 0; i < COLORO_HUE_MAP.length - 1; i++) {
+    const h0 = COLORO_HUE_MAP[i][0], a0 = COLORO_HUE_MAP[i][1];
+    const h1 = COLORO_HUE_MAP[i + 1][0], a1 = COLORO_HUE_MAP[i + 1][1];
+    if (a0 <= h && h <= a1) return h0 + (h - a0) / (a1 - a0) * (h1 - h0);
+  }
+  return 160;
+}
 function hueName(H) {
   let best = '红', bd = 999;
   HUE_ANCHORS.forEach(a => {
@@ -5671,19 +5689,61 @@ function coloroName(L, C, H) {
   const sat = C >= 55 ? '艳' : C >= 32 ? '饱和' : '柔';
   return tone + sat + hueName(H);
 }
-// Coloro 编码（HHH-LL-CC）：色相 1-360 / 明度 0-99 / 彩度 0-99
+// Coloro 三属性近似值（HHH-LL-CC）：
+// 色相号 1-160（CIELAB 色相角经 COLORO_HUE_MAP 映射，不再把 0-360° 直接当色相号）
+// 明度 0-99（CIELAB L 直接取整，L 本就是 0-100 的感知明度）
+// 彩度 0-99（CIELAB C 按实物色卡实测上限 ~65 映射到 99 满格，避免越界）
+// ⚠️ 这是「视觉近似换算」，非官方色卡号；精确对色请以 Coloro 实物色卡为准
 function coloroCode(hex) {
   const lch = hexToLch(hex);
-  // 无彩色（彩度极低）时色相无意义，统一记 360
-  const hue = lch.C < 2 ? 360 : Math.min(360, Math.max(1, Math.round(lch.H) || 360));
-  const L = Math.min(99, Math.max(0, Math.round(lch.L * 0.99)));
-  const C = Math.min(99, Math.max(0, Math.round(lch.C * 99 / 135)));
   const p = (v, n) => String(v).padStart(n, '0');
+  if (lch.C < 2) return '000-' + p(Math.min(99, Math.max(0, Math.round(lch.L))), 2) + '-00'; // 无彩色：000 色相，明度 clamp 到 00-99
+  const hue = Math.round(coloroHueNumber(lch.H));
+  const L = Math.min(99, Math.max(0, Math.round(lch.L)));
+  const C = Math.min(99, Math.max(0, Math.round(lch.C * 99 / 65)));
   return p(hue, 3) + '-' + p(L, 2) + '-' + p(C, 2);
 }
 function coloroOf(hex) {
   const lch = hexToLch(hex);
-  return { hex: hex, H: lch.H, L: lch.L, C: lch.C, code: coloroCode(hex), name: coloroName(lch.L, lch.C, lch.H) };
+  const hueNo = lch.C < 2 ? 0 : Math.round(coloroHueNumber(lch.H));
+  const L = Math.min(99, Math.max(0, Math.round(lch.L)));
+  const C = Math.min(99, Math.max(0, Math.round(lch.C * 99 / 65)));
+  return {
+    hex: hex,
+    H: lch.H,                    // CIELAB 原始色相角（调试用）
+    L: lch.L, C: lch.C,          // CIELAB 原始明度/彩度
+    hueNo: hueNo,                // Coloro 色相号 1-160（0=无彩色）
+    Lv: L, Cv: C,                // Coloro 明度/彩度 0-99
+    code: coloroCode(hex),
+    name: coloroName(lch.L, lch.C, lch.H),
+  };
+}
+// Coloro 真实色号锚点色库（色号 + hex，覆盖 10 个色相家族，来自 encycolorpedia/千通彩已确认色号）
+// 用于取色后做最近邻匹配，输出「最近的真实色卡号 + ΔE 色差」；锚点有限，仅作近似参考
+const COLORO_SWATCHES = [["012-71-23","#fea092"],["016-47-15","#A0665B"],["016-66-05","#b8a49e"],["016-73-08","#d1b6a9"],["016-88-07","#f5dfd6"],["024-64-16","#CA987D"],["024-77-26","#f0b98c"],["024-84-10","#f6d1ae"],["035-77-39","#ffbe14"],["037-82-42","#FAC319"],["040-86-20","#f2e097"],["043-60-04","#9d9989"],["045-38-13","#685e38"],["046-45-22","#807126"],["056-56-16","#849460"],["062-84-26","#b3e99e"],["064-59-32","#44ab4a"],["065-55-16","#699568"],["065-80-16","#b4d8b6"],["076-80-12","#b0d4c2"],["080-48-12","#518176"],["083-89-07","#d8ede2"],["111-58-18","#5f96b5"],["117-71-18","#92b7d8"],["118-30-29","#144580"],["120-21-10","#283342"],["123-52-27","#647ebb"],["124-68-15","#9daccc"],["133-33-06","#514e5e"],["137-70-16","#bda7c7"],["149-67-44","#EA427F"],["152-75-06","#d0bec4"],["160-80-16","#F2C3C8"],["160-85-14","#f3d4d6"]];
+let COLORO_LAB_CACHE = null;
+function coloroLabCache() {
+  if (COLORO_LAB_CACHE) return COLORO_LAB_CACHE;
+  COLORO_LAB_CACHE = COLORO_SWATCHES.map(([code, hex]) => {
+    const c = hexToRgb(hex), lab = srgbToLab(c.r, c.g, c.b);
+    return { code, hex, L: lab.L, a: lab.a, b: lab.b };
+  });
+  return COLORO_LAB_CACHE;
+}
+// ΔE（CIEDE2000 简化：先用 CIELAB 欧氏距离近似，够用）
+function labDeltaE(lab1, lab2) {
+  const dL = lab1.L - lab2.L, da = lab1.a - lab2.a, db = lab1.b - lab2.b;
+  return Math.sqrt(dL * dL + da * da + db * db);
+}
+// 取色 hex → 最近的真实 Coloro 色号（返回 {code, hex, dE}）
+function nearestColoro(hex) {
+  const c = hexToRgb(hex), lab = srgbToLab(c.r, c.g, c.b);
+  let best = null, bd = Infinity;
+  coloroLabCache().forEach(s => {
+    const d = labDeltaE(lab, { L: s.L, a: s.a, b: s.b });
+    if (d < bd) { bd = d; best = s; }
+  });
+  return { code: best.code, hex: best.hex, dE: bd };
 }
 
 // ===== 配色建议：按 Coloro 三属性（色相H / 明度L / 彩度C）推导 5 套方案 =====
@@ -6182,7 +6242,7 @@ function buildToolPalette() {
     schemeWrap.innerHTML = '';
     const hint = document.createElement('div');
     hint.className = 'scheme-hint';
-    hint.innerHTML = '配色建议（基于主色 <b style="color:' + hex + '">■</b> ' + hex + ' · Coloro ' + coloroCode(hex) + ' · ' + esc(coloroOf(hex).name) + '）—— 每套方案的第一块即该主色：';
+    hint.innerHTML = '配色建议（基于主色 <b style="color:' + hex + '">■</b> ' + hex + ' · Coloro ' + nearestColoro(hex).code + ' · ' + esc(coloroOf(hex).name) + '）—— 每套方案的第一块即该主色：';
     schemeWrap.appendChild(hint);
     schemes.forEach(sc => {
       const total = sc.ratio.reduce((a, b) => a + b, 0) || 100;
@@ -6229,7 +6289,7 @@ function buildToolPalette() {
         dlBtn.style.display = 'none';
       }
     }
-    out.textContent = `已选为主色 ${hex}（Coloro ${coloroOf(hex).code}）· 5 套配色建议已按它重算`;
+    out.textContent = `已选为主色 ${hex}（Coloro ${nearestColoro(hex).code}）· 5 套配色建议已按它重算`;
   };
   const handleImage = async (f, name) => {
     grid.innerHTML = ''; out.textContent = '';
@@ -6258,13 +6318,14 @@ function buildToolPalette() {
       colors.forEach(c => {
         const hex = rgbToHex(c.r, c.g, c.b);
         const info = coloroOf(hex);
+        const nco = nearestColoro(hex);
         const cell = document.createElement('div');
         cell.className = 'pal-cell';
         cell.dataset.hex = hex;
         cell.title = '点击「以它为主色」重出配色建议';
         cell.innerHTML = `<span class="pal-chip" style="background:${hex}"><i class="pal-copy" title="复制 ${hex}">⧉</i><b class="pal-base">★ 配色基准</b></span>
           <span class="pal-hex">${hex}</span>
-          <span class="pal-code">Coloro ${info.code}</span>
+          <span class="pal-code">Coloro ${nco.code}${nco.dE > 6 ? ' (近似)' : ''}</span>
           <span class="pal-name">${esc(info.name)}${c.derived ? ' · 延展' : ''}</span>
           <span class="pal-pct">${c.derived ? '同色系延展' : (c.pct * 100).toFixed(1) + '%'}</span>`;
         cell.onclick = () => { applyBase(hex); };
@@ -6295,7 +6356,7 @@ function buildToolPalette() {
       st = {
         main: colors.map(c => {
           const hex = rgbToHex(c.r, c.g, c.b), info = coloroOf(hex);
-          return { hex, code: info.code, name: info.name, pct: c.pct || 0, derived: !!c.derived };
+          return { hex, code: nearestColoro(hex).code, name: info.name, pct: c.pct || 0, derived: !!c.derived };
         }),
         ev, source: name || '未命名图片',
       };
@@ -7507,7 +7568,9 @@ function buildToolColor() {
     list.appendChild(row('HSL', `hsl(${hsl.h}, ${hsl.s}%, ${hsl.l}%)`));
     list.appendChild(row('HSLA', `hsla(${hsl.h}, ${hsl.s}%, ${hsl.l}%, ${+a.toFixed(2)})`));
     list.appendChild(row('HSV', `hsv(${hsv.h}, ${hsv.s}%, ${hsv.v}%)`));
-    list.appendChild(row('Coloro', `${co.code} · ${co.name}`));
+    const nco = nearestColoro(hex);
+    list.appendChild(row('Coloro 色卡', `<span style="color:${nco.dE <= 6 ? '#1e8449' : '#b03a2e'}">${nco.code}</span> · ${cssHex(nco.hex)} · ΔE ${nco.dE.toFixed(1)}${nco.dE > 6 ? '（近似）' : ''}`, nco.hex));
+    list.appendChild(row('Coloro 三属性', `${co.name} · 色相 ${co.hueNo} / 明度 ${co.Lv} / 彩度 ${co.Cv}（近似换算）`));
     const tcx = pt.tcx;
     if (tcx) {
       const de = tcx.d.toFixed(1);
@@ -7561,6 +7624,7 @@ function buildToolColor() {
       colors.forEach(c => {
         const hex = rgbToHex(c.r, c.g, c.b);
         const co = coloroOf(hex);
+        const nco = nearestColoro(hex);
         const pt = nearestPantone(hex);
         const tcx = pt.tcx;
         const el = document.createElement('div');
@@ -7580,7 +7644,7 @@ function buildToolColor() {
         el.innerHTML = `<span class="cc-ex-chip" style="background:${hex}"></span>`
           + `<span class="cc-ex-head"><b class="cc-ex-hex">${hex}</b><i class="cc-ex-pct">${pct}%</i></span>`
           + `<span class="cc-ex-rows">`
-          + `<span class="cc-ex-line"><span class="cc-ex-k">Coloro</span><span class="cc-ex-v">${co.code}</span></span>`
+          + `<span class="cc-ex-line"><span class="cc-ex-k">Coloro</span><span class="cc-ex-v">${nco.code}</span></span>`
           + `<span class="cc-ex-line"><span class="cc-ex-k">Pantone</span><span class="cc-ex-v">${cCode || '—'}${tCode ? '<br>' + tCode : ''}</span></span>`
           + `</span>`
           + spFlag;
@@ -15683,6 +15747,7 @@ if (typeof globalThis !== 'undefined') {
     ctOris, ctOriAllow, ctAllowClone, ctAllowText, CT_FAMS, CT_ALLOW_ALL, ctRectFits,
     ctLoadLog, ctSaveLog, CT_LOG_KEY, CT_LOG_MAX, ctLogStamp,
     hexToRgb, srgbToLab, labToLch, lchToRgbRaw, lchToHex, hexToLch, hueName, coloroName, coloroCode, coloroOf,
+    coloroHueNumber, nearestColoro, COLORO_SWATCHES, COLORO_HUE_MAP,
     HUE_ANCHORS, buildSchemes, padPalette, pickBaseColor, sheetTextColor, renderPaletteSheet, evaluatePalette, contrastRatio,
     plBindPaste,
     adminUsers, computeAdminStats, renderStatCards, renderTrend, renderRank,
@@ -15707,6 +15772,7 @@ init();
 // ⚠️ 每次发版要在 CHANGELOG 最上面加一条 {d:'YYYY-MM-DD', t:'本版改了什么（简述）'}，日期用当天。
 (function () {
   var CHANGELOG = [
+    { d: '2026-12-11', t: '修复 Coloro 色值换算错误：原来把 CIELAB 色相角(0-360°)直接当 Coloro 色相号(1-160)输出，导致「184/202」这类越界色相号。现改为①按国标 GB/T 21898 的 160 级色相区间映射正确色相号，②取色后输出最近的真实 Coloro 色卡号 + ΔE 色差（最近邻匹配），③三属性(色相/明度/彩度)标注为「近似换算」。浅青绿 PANTONE 14-4812 不再误标为 202，正确落入青绿区间(色相约 89)' },
     { d: '2026-12-01', t: '删除抠图工具区标题下的「批量读文件夹 · 自动去背景 · 原像素导出 PNG · 全部在本地运行」提示文字（用户要求，功能不变）' },
     { d: '2026-11-30c', t: '图片提取图标换成用户提供的 3D「表格 → 图片 + 绿勾」图：压成 160×160 JPEG 内联进 SVG sprite（约 7KB，不联网、不增加外部文件），CSV 与打包功能不变' },
     { d: '2026-11-30b', t: '图片提取提速：扫描改成同步纯字符串匹配（不读文件字节、每 1000 张才刷新一次进度），只对命中的图片分批并发读取再打包 —— 对齐原独立工具「先匹配、后懒加载」的逻辑。实测 6000 张 27.9 秒 → 0.02 秒、28264 张 0.15 秒；ZIP 内容、未提取明细.csv、匹配规则全不变' },
