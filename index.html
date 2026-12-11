@@ -859,8 +859,12 @@
   .cc-ex-flag { display: block; margin-top: 6px; padding: 2px 6px; border-radius: 5px; background: #fdf3e3; border: 1px solid #f0d9b0; font-size: 10px; line-height: 1.5; color: #9a6d00; text-align: center; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
   .cc-ex-flag.metal { background: #f0f2f5; border-color: #d6dbe2; color: #4a5560; }
   /* Coloro 近似色入口：卡片内「近似」小按钮 + 点击展开的 Top3 近似色列表 */
-  .cc-near-btn { margin-left: 4px; padding: 0 5px; border: 1px solid var(--border); border-radius: 4px; background: #f6f8fb; color: var(--c-sales, #3498db); font-size: 9px; line-height: 15px; cursor: pointer; white-space: nowrap; user-select: none; }
-  .cc-near-btn:hover { background: #eaf2fb; border-color: var(--c-sales, #3498db); }
+  /* 立体小按钮：渐变 + 凸起阴影 + 悬停抬起 + 按下凹陷，明确可点击 */
+  .cc-near-btn { display: inline-flex; align-items: center; gap: 2px; margin-left: 5px; padding: 2px 7px; border: 1px solid #2f8fd8; border-radius: 6px; background: linear-gradient(180deg, #5cb3ef 0%, #2f8fd8 100%); color: #fff; font-size: 10px; font-weight: 600; line-height: 15px; cursor: pointer; white-space: nowrap; user-select: none; box-shadow: 0 2px 0 #1f6ea9, 0 3px 5px rgba(31,110,169,.28); transition: transform .08s, box-shadow .08s, filter .08s; }
+  .cc-near-btn::after { content: '▾'; font-size: 8px; line-height: 1; }
+  .cc-near-btn:hover { filter: brightness(1.08); }
+  .cc-near-btn:active { transform: translateY(2px); box-shadow: 0 0 0 #1f6ea9, 0 1px 2px rgba(31,110,169,.3) inset; }
+  .cc-near-btn.open::after { content: '▴'; }
   .cc-near-list { display: none; margin-top: 5px; padding: 5px 6px; border-radius: 6px; background: #f7fafc; border: 1px solid var(--border); }
   .cc-near-list.open { display: block; }
   .cc-near-row { display: flex; align-items: center; gap: 6px; font-size: 10px; line-height: 1.5; color: var(--text); }
@@ -7699,6 +7703,7 @@ function buildToolColor() {
         nearBtn.onclick = (e) => {
           if (e && e.stopPropagation) e.stopPropagation();
           const open = nearList.classList.toggle('open');
+          nearBtn.classList.toggle('open', open);
           nearBtn.textContent = open ? '收起' : '近似';
         };
         el.onclick = () => {
@@ -15825,6 +15830,7 @@ init();
 // ⚠️ 每次发版要在 CHANGELOG 最上面加一条 {d:'YYYY-MM-DD', t:'本版改了什么（简述）'}，日期用当天。
 (function () {
   var CHANGELOG = [
+    { d: '2026-12-11h', t: '传图识色卡片的「近似」小按钮立体化：蓝色渐变 + 凸起阴影 + 悬停高亮 + 按下凹陷，并带 ▾/▴ 展开箭头，明确可点击' },
     { d: '2026-12-11g', t: '色值转换 Coloro 色卡行的 3 个近似色改为常显横排（去掉「近似」按钮，无需点击），色块加大（主色块 36px / 近似色块 28px）；传图识色卡片内的近似入口仍保持折叠' },
     { d: '2026-12-11f', t: '传图识色卡片顶部改为三色块并排对比：提取原色 / Pantone 匹配色（优先 C 卡）/ Coloro 匹配色，色块之间留间隔并带小标签，一眼看出原色与两套色卡匹配色的差别' },
     { d: '2026-12-11e', t: '色值转换面板精简：去掉不常用的 RGBA / HSLA / HSV 三行（默认 100% 不透明度时与 RGB/HSL 重复），只保留 HEX / RGB / HSL；连带删掉失去作用的「不透明度」滑块' },
