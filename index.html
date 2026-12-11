@@ -7483,9 +7483,6 @@ function buildToolColor() {
         <input id="ccIn" value="" style="width:250px" placeholder="粘贴或输入色号：#C9A85C / rgb(201,168,92) / 876 C / 15-0942 TPG">
         <span style="color:var(--text-light);font-size:12px">取色器</span>
         <input type="color" id="ccPick" value="#C9A85C" title="打开系统取色器选一个颜色" style="width:44px;padding:2px">
-        <span style="color:var(--text-light);font-size:12px">不透明度</span>
-        <input id="ccAlpha" type="range" min="0" max="100" value="100" style="width:110px">
-        <span id="ccAlphaVal" style="font-size:12px;color:var(--text-light);width:34px">100%</span>
       </div>
       <div class="tool-row" id="ccQuick" style="margin-top:8px"></div>
       <div class="tool-row" style="margin-top:12px;align-items:flex-start;gap:14px;flex-wrap:nowrap">
@@ -7503,8 +7500,8 @@ function buildToolColor() {
       <div id="ccImgBox" class="cc-imgbox" style="display:none"></div>
     </div>
     <div class="t-tip">两种用法：<b>输入 / 粘贴色号</b>——输入框支持 #C9A85C、C9A85C、rgb(201,168,92)、rgba(201,168,92,.5)、hsl(43,49%,57%)，也可以直接输入 <b>PANTONE 色号</b>（876 C / 4715 C / Yellow 012 C / 19-1130 TPG）；<b>传图识色</b>——上传或拖入图片自动提取主色，每个色块直接给出 HEX / Coloro / PANTONE 色号。<b>PANTONE C</b> 用的是印刷配方指南色号（1300+ 色），并且已经排除金属色（871–877 C）和荧光色（801–807 C）——这两类要用专用油墨，四色印刷印不出来，工具会把它们单独标出来，同时给出最接近的、可直接印刷的 C 卡色号。PANTONE 为基于 Lab 色差的最近色号匹配（TPG 2310 色 + C 卡 1300 色），仅供设计参考，实际印刷请以官方色卡为准。</div>`;
-  const inEl = box.querySelector('#ccIn'), pick = box.querySelector('#ccPick'), alpha = box.querySelector('#ccAlpha');
-  const alphaVal = box.querySelector('#ccAlphaVal'), prev = box.querySelector('#ccPrev');
+  const inEl = box.querySelector('#ccIn'), pick = box.querySelector('#ccPick');
+  const prev = box.querySelector('#ccPrev');
   const list = box.querySelector('#ccList'), quick = box.querySelector('#ccQuick');
   const tabs = box.querySelector('#ccTabs'), secCode = box.querySelector('#ccCodeSec'), secImg = box.querySelector('#ccImgSec');
   const setMode = (m) => {
@@ -7515,7 +7512,6 @@ function buildToolColor() {
     secImg.style.display = m === 'img' ? '' : 'none';
   };
   Array.prototype.forEach.call(tabs.querySelectorAll('.cc-tab'), t => { t.onclick = () => setMode(t.dataset.m); });
-  let alphaOverride = null;
   const copy = async (txt) => {
     let ok = false;
     try { if (navigator.clipboard && navigator.clipboard.writeText) { await navigator.clipboard.writeText(txt); ok = true; } } catch (_) {}
@@ -7588,25 +7584,19 @@ function buildToolColor() {
       setIdle('无法识别这个色值，试试 #C9A85C、rgb(201,168,92)、hsl(43,49%,57%)，或直接输入 PANTONE 色号（876 C / 4715 C）', true);
       return;
     }
-    const a = alphaOverride == null ? parsed.a : alphaOverride;
     const hex = rgbToHex(parsed.r, parsed.g, parsed.b);
     const hsl = rgbToHsl(parsed.r, parsed.g, parsed.b);
-    const hsv = rgbToHsv(parsed.r, parsed.g, parsed.b);
     const co = coloroOf(hex);
     const pt = nearestPantone(hex);
     pick.value = hex.toLowerCase();
     prev.className = 'tool-swatch';
     prev.style.background = hex;
     prev.title = hex;
-    alphaVal.textContent = Math.round(a * 100) + '%';
     list.innerHTML = '';
     if (codeHit) list.appendChild(row('色号', `${codeHit.code} · ${codeHit.set === 'C' ? '印刷 C 卡' : '纺织 TPG'}${codeHit.name ? ' · ' + codeHit.name : ''}`, codeHit.hex));
     list.appendChild(row('HEX', hex));
     list.appendChild(row('RGB', `rgb(${parsed.r}, ${parsed.g}, ${parsed.b})`));
-    list.appendChild(row('RGBA', `rgba(${parsed.r}, ${parsed.g}, ${parsed.b}, ${+a.toFixed(2)})`));
     list.appendChild(row('HSL', `hsl(${hsl.h}, ${hsl.s}%, ${hsl.l}%)`));
-    list.appendChild(row('HSLA', `hsla(${hsl.h}, ${hsl.s}%, ${hsl.l}%, ${+a.toFixed(2)})`));
-    list.appendChild(row('HSV', `hsv(${hsv.h}, ${hsv.s}%, ${hsv.v}%)`));
     const nco = nearestColoro(hex);
     // Coloro 近似色 Top3：与传图识色卡片一致，点「近似」展开查看最接近的 3 个真实色号
     const nco3 = nearestColoroN(hex, 3);
@@ -7632,14 +7622,13 @@ function buildToolColor() {
     const crWhite = contrastRatio(hex, '#FFFFFF'), crBlack = contrastRatio(hex, '#000000');
     list.appendChild(row('可读性', `白字 ${crWhite.toFixed(1)}:1 ${crWhite >= 4.5 ? '✓' : '✕'} · 黑字 ${crBlack.toFixed(1)}:1 ${crBlack >= 4.5 ? '✓' : '✕'}`));
   };
-  inEl.oninput = () => { alphaOverride = null; render(); };
-  pick.oninput = () => { inEl.value = pick.value.toUpperCase(); alphaOverride = null; render(); };
-  alpha.oninput = () => { alphaOverride = parseInt(alpha.value, 10) / 100; alphaVal.textContent = alpha.value + '%'; render(); };
+  inEl.oninput = () => { render(); };
+  pick.oninput = () => { inEl.value = pick.value.toUpperCase(); render(); };
   [['#7A5C3E', '栗棕'], ['#2D2926', 'PANTONE黑'], ['#C8102E', '中国红'], ['#00AB84', 'Green C'], ['#1D1D1B', '深灰'], ['#F3ECE0', '米白']].forEach(([h, n]) => {
     const chip = document.createElement('span');
     chip.className = 'tool-mini';
     chip.innerHTML = `<span style="display:inline-block;width:9px;height:9px;border-radius:2px;background:${h};vertical-align:-1px;margin-right:4px"></span>${n}`;
-    chip.onclick = () => { inEl.value = h; alphaOverride = null; render(); };
+    chip.onclick = () => { inEl.value = h; render(); };
     quick.appendChild(chip);
   });
 
@@ -7709,7 +7698,7 @@ function buildToolColor() {
         };
         el.onclick = () => {
           setMode('code');
-          inEl.value = hex; alphaOverride = null; render();
+          inEl.value = hex; render();
           grid.querySelectorAll('.cc-ex').forEach(x => x.classList.remove('on'));
           el.classList.add('on');
         };
@@ -15831,6 +15820,7 @@ init();
 // ⚠️ 每次发版要在 CHANGELOG 最上面加一条 {d:'YYYY-MM-DD', t:'本版改了什么（简述）'}，日期用当天。
 (function () {
   var CHANGELOG = [
+    { d: '2026-12-11e', t: '色值转换面板精简：去掉不常用的 RGBA / HSLA / HSV 三行（默认 100% 不透明度时与 RGB/HSL 重复），只保留 HEX / RGB / HSL；连带删掉失去作用的「不透明度」滑块' },
     { d: '2026-12-11d', t: '色值转换两处升级：①传图识色卡片把 Coloro 与 Pantone 从上下两行改成左右两列并排（中间竖线分隔），两个色值放一起方便肉眼对比；②输入色号面板的 Coloro 色卡行也加「近似」按钮（展开 3 个最近真实色号），色块从 16px 加大到 28px（PANTONE / PANTONE C 行同样加大），近似色号不再换行' },
     { d: '2026-12-11c', t: 'Coloro 色库从 34 个锚点扩充到 1354 个真实色号（含官方 LAB 值，来自千通彩色库涤纶色卡），近似色匹配精度大幅提升——浅青绿 #86CED1 的最近色从 ΔE 15.4 降到 2.34，肉眼几乎无法分辨' },
     { d: '2026-12-11b', t: '传图识色的每个色块卡片，Coloro 行新增「近似」按钮：点击展开最接近的 3 个真实 Coloro 色号（含 ΔE 色差，按接近程度排序），再点「收起」折叠' },
