@@ -812,8 +812,13 @@
   .cc-row:last-child { border-bottom: none; }
   .cc-k { width: 74px; color: var(--text-light); font-size: 11.5px; flex-shrink: 0; white-space: nowrap; }
   .cc-v { flex: 1; font-variant-numeric: tabular-nums; word-break: break-all; color: var(--text); }
-  .cc-chip { width: 28px; height: 28px; border-radius: 6px; border: 1px solid var(--border); flex-shrink: 0; }
+  .cc-chip { width: 36px; height: 36px; border-radius: 7px; border: 1px solid var(--border); flex-shrink: 0; }
   .cc-chip-empty { background: transparent; border-color: transparent; }
+  /* 输入面板 Coloro 色卡行：3 个近似色常显横排在值的后面（无需点击） */
+  .cc-near-inline { display: inline-flex; align-items: center; flex-wrap: wrap; gap: 10px; margin-left: 12px; vertical-align: middle; }
+  .cc-near-inline-item { display: inline-flex; align-items: center; gap: 5px; }
+  .cc-near-inline .cc-near-chip { width: 28px; height: 28px; border-radius: 6px; }
+  .cc-near-inline .cc-near-de { margin-left: 2px; }
   .cc-copy { border: 1px solid var(--border); background: #f4f7fa; border-radius: 5px; padding: 2px 8px; font-size: 11px; cursor: pointer; font-family: inherit; color: var(--text); }
   .cc-copy:hover { border-color: var(--c-sales, #3498db); color: var(--c-sales, #3498db); }
   /* 色值转换 · 传图识色 */
@@ -7528,7 +7533,7 @@ function buildToolColor() {
     if (s.charAt(0) === '#') return s;
     return /^[0-9a-fA-F]{3,8}$/.test(s) ? '#' + s : s;
   };
-  const row = (key, val, chipHex, nearListHtml) => {
+  const row = (key, val, chipHex, nearInlineHtml) => {
     const d = document.createElement('div');
     d.className = 'cc-row';
     // 无色的行也占一个占位槽，保证所有行的值左边界对齐
@@ -7536,13 +7541,11 @@ function buildToolColor() {
     const chip = c
       ? `<span class="cc-chip" style="background:${c}"></span>`
       : '<span class="cc-chip cc-chip-empty"></span>';
-    // 带近似色列表时：val 末尾挂「近似」按钮，行下方放一个可折叠的近似色列表
-    const nearBtn = nearListHtml
-      ? `<span class="cc-near-btn" title="查看最接近的 3 个色值">近似</span>`
-      : '';
+    // 带近似色时：3 个近似色常显横排在值后面（无需点击展开）
     d.innerHTML = `<span class="cc-k">${key}</span>` + chip +
-      `<span class="cc-v">${val}${nearBtn}</span>` +
-      (nearListHtml ? `<span class="cc-near-list">${nearListHtml}</span>` : '') +
+      `<span class="cc-v">${val}` +
+      (nearInlineHtml ? `<span class="cc-near-inline">${nearInlineHtml}</span>` : '') +
+      `</span>` +
       `<button class="cc-copy">复制</button>`;
     const btn = d.querySelector('.cc-copy');
     btn.onclick = async () => {
@@ -7551,14 +7554,6 @@ function buildToolColor() {
       btn.textContent = ok ? '已复制' : '手动复制';
       setTimeout(() => { btn.textContent = old; }, 1200);
     };
-    if (nearListHtml) {
-      const nb = d.querySelector('.cc-near-btn');
-      const nl = d.querySelector('.cc-near-list');
-      nb.onclick = () => {
-        const open = nl.classList.toggle('open');
-        nb.textContent = open ? '收起' : '近似';
-      };
-    }
     return d;
   };
   // 空态 / 出错时不留任何预置颜色，避免出现「一个固定默认的色」
@@ -7602,10 +7597,10 @@ function buildToolColor() {
     list.appendChild(row('RGB', `rgb(${parsed.r}, ${parsed.g}, ${parsed.b})`));
     list.appendChild(row('HSL', `hsl(${hsl.h}, ${hsl.s}%, ${hsl.l}%)`));
     const nco = nearestColoro(hex);
-    // Coloro 近似色 Top3：与传图识色卡片一致，点「近似」展开查看最接近的 3 个真实色号
+    // Coloro 近似色 Top3：常显横排在色卡行后面（无需点「近似」），每项 = 色块 + 色号 + ΔE
     const nco3 = nearestColoroN(hex, 3);
     const ncoNearHtml = nco3.map(s =>
-      `<div class="cc-near-row"><span class="cc-near-chip" style="background:${s.hex}"></span><span class="cc-near-code">${s.code}</span><span class="cc-near-de">ΔE ${s.dE.toFixed(1)}</span></div>`
+      `<span class="cc-near-inline-item"><span class="cc-near-chip" style="background:${s.hex}"></span><span class="cc-near-code">${s.code}</span><span class="cc-near-de">ΔE ${s.dE.toFixed(1)}</span></span>`
     ).join('');
     list.appendChild(row('Coloro 色卡', `<span style="color:${nco.dE <= 6 ? '#1e8449' : '#b03a2e'}">${nco.code}</span> · ${cssHex(nco.hex)} · ΔE ${nco.dE.toFixed(1)}${nco.dE > 6 ? '（近似）' : ''}`, nco.hex, ncoNearHtml));
     list.appendChild(row('Coloro 三属性', `${co.name} · 色相 ${co.hueNo} / 明度 ${co.Lv} / 彩度 ${co.Cv}（近似换算）`));
@@ -15830,6 +15825,7 @@ init();
 // ⚠️ 每次发版要在 CHANGELOG 最上面加一条 {d:'YYYY-MM-DD', t:'本版改了什么（简述）'}，日期用当天。
 (function () {
   var CHANGELOG = [
+    { d: '2026-12-11g', t: '色值转换 Coloro 色卡行的 3 个近似色改为常显横排（去掉「近似」按钮，无需点击），色块加大（主色块 36px / 近似色块 28px）；传图识色卡片内的近似入口仍保持折叠' },
     { d: '2026-12-11f', t: '传图识色卡片顶部改为三色块并排对比：提取原色 / Pantone 匹配色（优先 C 卡）/ Coloro 匹配色，色块之间留间隔并带小标签，一眼看出原色与两套色卡匹配色的差别' },
     { d: '2026-12-11e', t: '色值转换面板精简：去掉不常用的 RGBA / HSLA / HSV 三行（默认 100% 不透明度时与 RGB/HSL 重复），只保留 HEX / RGB / HSL；连带删掉失去作用的「不透明度」滑块' },
     { d: '2026-12-11d', t: '色值转换两处升级：①传图识色卡片把 Coloro 与 Pantone 从上下两行改成左右两列并排（中间竖线分隔），两个色值放一起方便肉眼对比；②输入色号面板的 Coloro 色卡行也加「近似」按钮（展开 3 个最近真实色号），色块从 16px 加大到 28px（PANTONE / PANTONE C 行同样加大），近似色号不再换行' },
