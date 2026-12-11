@@ -832,7 +832,11 @@
   .cc-ex { display: flex; flex-direction: column; width: 232px; padding: 9px; border: 1px solid var(--border); border-radius: 10px; background: #fff; cursor: pointer; transition: border-color .15s, box-shadow .15s; }
   .cc-ex:hover { border-color: var(--c-sales, #3498db); }
   .cc-ex.on { border-color: var(--c-sales, #3498db); box-shadow: 0 0 0 2px rgba(52,152,219,.18); }
-  .cc-ex-chip { height: 38px; border-radius: 7px; border: 1px solid rgba(0,0,0,.08); margin-bottom: 8px; }
+  /* 顶部三色块并排对比：提取原色 / Pantone 匹配色 / Coloro 匹配色，中间留间隔 */
+  .cc-ex-chips { display: grid; grid-template-columns: repeat(3, 1fr); gap: 5px; margin-bottom: 8px; }
+  .cc-ex-chip-unit { min-width: 0; }
+  .cc-ex-chip { display: block; height: 38px; border-radius: 7px; border: 1px solid rgba(0,0,0,.08); }
+  .cc-ex-chip-lb { display: block; margin-top: 3px; font-size: 9px; line-height: 1.2; color: var(--text-light); text-align: center; white-space: nowrap; }
   .cc-ex-head { display: flex; align-items: baseline; justify-content: space-between; gap: 6px; }
   .cc-ex-hex { font-size: 13px; font-weight: 700; letter-spacing: .2px; font-variant-numeric: tabular-nums; color: var(--text); }
   .cc-ex-pct { font-size: 10px; font-style: normal; font-variant-numeric: tabular-nums; color: var(--text-light); white-space: nowrap; }
@@ -7679,7 +7683,13 @@ function buildToolColor() {
         const nearRows = near3.map((s, i) =>
           `<div class="cc-near-row"><span class="cc-near-chip" style="background:${s.hex}"></span><span class="cc-near-code">${s.code}</span><span class="cc-near-de">ΔE ${s.dE.toFixed(1)}</span></div>`
         ).join('');
-        el.innerHTML = `<span class="cc-ex-chip" style="background:${hex}"></span>`
+        // 顶部三色块：提取原色 / Pantone 匹配色（优先 C 卡，无则 TPG）/ Coloro 匹配色——留出间隔并排对比
+        const ptChipHex = pt.c ? pt.c.hex : (tcx ? tcx.hex : hex);
+        el.innerHTML = `<span class="cc-ex-chips">`
+          + `<span class="cc-ex-chip-unit"><span class="cc-ex-chip" style="background:${hex}"></span><span class="cc-ex-chip-lb">原色</span></span>`
+          + `<span class="cc-ex-chip-unit"><span class="cc-ex-chip" style="background:${cssHex(ptChipHex)}"></span><span class="cc-ex-chip-lb">PANTONE</span></span>`
+          + `<span class="cc-ex-chip-unit"><span class="cc-ex-chip" style="background:${nco.hex}"></span><span class="cc-ex-chip-lb">COLORO</span></span>`
+          + `</span>`
           + `<span class="cc-ex-head"><b class="cc-ex-hex">${hex}</b><i class="cc-ex-pct">${pct}%</i></span>`
           + `<span class="cc-ex-rows">`
           + `<span class="cc-ex-cols">`
@@ -15820,6 +15830,7 @@ init();
 // ⚠️ 每次发版要在 CHANGELOG 最上面加一条 {d:'YYYY-MM-DD', t:'本版改了什么（简述）'}，日期用当天。
 (function () {
   var CHANGELOG = [
+    { d: '2026-12-11f', t: '传图识色卡片顶部改为三色块并排对比：提取原色 / Pantone 匹配色（优先 C 卡）/ Coloro 匹配色，色块之间留间隔并带小标签，一眼看出原色与两套色卡匹配色的差别' },
     { d: '2026-12-11e', t: '色值转换面板精简：去掉不常用的 RGBA / HSLA / HSV 三行（默认 100% 不透明度时与 RGB/HSL 重复），只保留 HEX / RGB / HSL；连带删掉失去作用的「不透明度」滑块' },
     { d: '2026-12-11d', t: '色值转换两处升级：①传图识色卡片把 Coloro 与 Pantone 从上下两行改成左右两列并排（中间竖线分隔），两个色值放一起方便肉眼对比；②输入色号面板的 Coloro 色卡行也加「近似」按钮（展开 3 个最近真实色号），色块从 16px 加大到 28px（PANTONE / PANTONE C 行同样加大），近似色号不再换行' },
     { d: '2026-12-11c', t: 'Coloro 色库从 34 个锚点扩充到 1354 个真实色号（含官方 LAB 值，来自千通彩色库涤纶色卡），近似色匹配精度大幅提升——浅青绿 #86CED1 的最近色从 ΔE 15.4 降到 2.34，肉眼几乎无法分辨' },
