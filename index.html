@@ -5611,7 +5611,14 @@ function hexToRgb(hex) {
   const bad = isNaN(n);
   return { r: bad ? 0 : (n >> 16) & 255, g: bad ? 0 : (n >> 8) & 255, b: bad ? 0 : n & 255 };
 }
-function paletteFromPixels(data, maxColors) {
+function paletteFromPixels(data, maxColors, opt) {
+  // opt.filterDarkText: 丢掉「占比很小且很暗」的像素（正文黑字/深灰小字），避免它们挤占主色名额
+  const filterDarkText = !!(opt && opt.filterDarkText);
+  const minPct = opt && opt.minPct != null ? opt.minPct : 0.02;
+  const isDarkText = c => {
+    const lum = 0.299 * c.r + 0.587 * c.g + 0.114 * c.b;
+    return lum < 90 && c.pct <= minPct;
+  };
   const buckets = new Map();
   const total = Math.max(1, Math.floor(data.length / 4));
   for (let i = 0; i < data.length; i += 4) {
@@ -5627,6 +5634,7 @@ function paletteFromPixels(data, maxColors) {
   arr.sort((a, b) => b.pct - a.pct);
   const out = [];
   for (const c of arr) {
+    if (filterDarkText && isDarkText(c)) continue; // 跳过占比很小的黑字/深灰字
     const near = out.find(o => Math.hypot(o.r - c.r, o.g - c.g, o.b - c.b) < 48);
     if (near) { near.pct += c.pct; continue; }
     out.push({ ...c });
@@ -7644,7 +7652,8 @@ function buildToolColor() {
       const ctx = cv.getContext('2d');
       ctx.drawImage(img, 0, 0, cv.width, cv.height);
       const data = ctx.getImageData(0, 0, cv.width, cv.height).data;
-      const colors = paletteFromPixels(data, 8);
+      // 只取 5 个大面积主色，并过滤掉占比很小的黑字/深灰字（正文文字）
+      const colors = paletteFromPixels(data, 5, { filterDarkText: true, minPct: 0.02 });
       if (!colors.length) { imgOut.textContent = '没提取到颜色（图片可能全透明）'; return; }
       const grid = document.createElement('div');
       grid.className = 'cc-extract-grid';
@@ -15813,6 +15822,7 @@ init();
 // ⚠️ 每次发版要在 CHANGELOG 最上面加一条 {d:'YYYY-MM-DD', t:'本版改了什么（简述）'}，日期用当天。
 (function () {
   var CHANGELOG = [
+    { d: '2026-12-11k', t: '传图识色只提取 5 个大面积主色（原 8 个），并自动过滤占比很小的黑字/深灰字（正文文字），不再把文字的黑色当成主色' },
     { d: '2026-12-11j', t: '色值转换布局重排：传图识色区移到最上方，完整色值区在下带标题；传图后自动显示占比最高主色的完整色值（无需点色块），并去掉传图卡片上的「近似」按钮' },
     { d: '2026-12-11i', t: '色值转换取消「输入色号 / 传图识色」tab 切换，两区同页上下常显：点色块后完整色值直接显示在上方（无需切 tab 进去），setMode 改为滚动定位' },
     { d: '2026-12-11h', t: '传图识色卡片的「近似」小按钮立体化：蓝色渐变 + 凸起阴影 + 悬停高亮 + 按下凹陷，并带 ▾/▴ 展开箭头，明确可点击' },
