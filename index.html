@@ -804,6 +804,27 @@
   .eval-cons { color: #b03a2e; }
   .eval-tips { color: #9a6d00; }
   .tool-progress { font-size: 12.5px; color: var(--text-light); margin-top: 8px; }
+  /* 数值分配 */
+  .na-summary { display: flex; align-items: baseline; gap: 14px; flex-wrap: wrap; margin: 10px 0; padding: 9px 12px; border-radius: 8px; background: #f7fafc; border: 1px solid var(--border); }
+  .na-summary b { font-variant-numeric: tabular-nums; }
+  .na-ok { color: #1e8449; }
+  .na-bad { color: #b03a2e; }
+  .na-head, .na-row { display: grid; grid-template-columns: 1.1fr 1fr 1fr 1fr 92px; align-items: center; gap: 10px; padding: 5px 8px; font-size: 12.5px; }
+  .na-head { color: var(--text-light); font-size: 11px; border-bottom: 1px solid var(--border); }
+  .na-row { border-bottom: 1px dashed #e9edf1; }
+  .na-row:nth-child(even) { background: rgba(0,0,0,.012); }
+  .na-name { display: flex; align-items: center; gap: 6px; }
+  .na-dot { width: 10px; height: 10px; border-radius: 3px; flex-shrink: 0; border: 1px solid rgba(0,0,0,.12); }
+  .na-row input[type=number] { width: 100%; padding: 3px 6px; font-family: inherit; font-size: 12.5px; }
+  .na-val { font-variant-numeric: tabular-nums; text-align: right; }
+  .na-bar { height: 8px; border-radius: 4px; background: #eef3f7; overflow: hidden; }
+  .na-bar > i { display: block; height: 100%; border-radius: 4px; }
+  .na-act { display: flex; gap: 4px; justify-content: flex-end; }
+  .na-act button { border: 1px solid var(--border); background: #f4f7fa; border-radius: 5px; padding: 2px 7px; font-size: 11px; cursor: pointer; color: var(--text); font-family: inherit; }
+  .na-act button:hover { border-color: var(--c-sales, #3498db); color: var(--c-sales, #3498db); }
+  .na-btns { margin-top: 10px; display: flex; gap: 8px; flex-wrap: wrap; }
+  .na-btns button { font-family: inherit; font-size: 12px; padding: 5px 12px; border: 1px solid var(--border); border-radius: 7px; background: #f4f7fa; color: var(--text); cursor: pointer; }
+  .na-btns button:hover { border-color: var(--c-sales, #3498db); color: var(--c-sales, #3498db); }
   /* 色值转换 */
   .cc-list { flex: 1; min-width: 260px; }
   .cc-row { display: flex; align-items: center; gap: 8px; padding: 4px 0; border-bottom: 1px dashed #e9edf1; font-size: 12.5px; flex-wrap: wrap; }
@@ -1343,7 +1364,7 @@
     <path d="M36.8 36.2 L39.8 44 L42.5 39.4 L45.2 44 L48.2 36.2" stroke="#1F6FB0" stroke-width="2.2" fill="none" stroke-linecap="round" stroke-linejoin="round" opacity=".95"/>
   </symbol>
 
-  <!-- ⑧ 日期计算：3D 日历 -->
+  <!-- ⑧ 原日期计算图标：3D 日历（工具已改为数值分配，图标 symbol 保留备用） -->
   <symbol id="ic-date" viewBox="0 0 64 64">
     <defs>
       <linearGradient id="gDt" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#FF8E8E"/><stop offset="1" stop-color="#E0484B"/></linearGradient>
@@ -3729,43 +3750,144 @@ bindDropImage(box, fileEl);
   return box;
 }
 
-// ---- 3) 日期计算（相差天数 / 日期加减） ----
-function buildToolDate() {
+// ---- 3) 数值分配（总数拆多份 · 份额/占比双向联动 · 锁定 · 合计校验） ----
+function buildToolAllocate() {
   const box = document.createElement('div');
-  const today = new Date(); const t = d => isoDay(d);
-  box.innerHTML = `<h4>📅 日期计算</h4>
+  box.innerHTML = `<h4>🧮 数值分配 <small style="color:var(--text-light);font-weight:400">（总数拆成多份 · 份额/占比/数值实时联动）</small></h4>
     <div class="tool-row">
-      <input id="tdA" type="date" value="${t(today)}" style="width:140px">
-      <span style="color:var(--text-light)">→</span>
-      <input id="tdB" type="date" value="${t(new Date(Date.now() + 30 * 864e5))}" style="width:140px">
-      <span class="tool-out" id="tdOut"></span>
+      <span style="color:var(--text-light);font-size:12px">总数</span>
+      <input id="naTotal" type="number" value="1000" step="any" style="width:120px">
+      <span style="color:var(--text-light);font-size:12px">份数</span>
+      <input id="naCount" type="number" value="3" min="1" max="20" step="1" style="width:64px">
+      <span style="color:var(--text-light);font-size:12px">小数位</span>
+      <input id="naDec" type="number" value="2" min="0" max="4" step="1" style="width:56px">
+      <span class="na-summary" id="naSummary" style="margin:0"></span>
     </div>
-    <div class="tool-row" style="margin-top:10px">
-      <input id="tdBase" type="date" value="${t(today)}" style="width:140px">
-      <span style="color:var(--text-light)">±</span>
-      <input id="tdN" type="number" value="30" style="width:70px">
-      <span style="color:var(--text-light)">天</span>
-      <span class="tool-out" id="tdOut2"></span>
+    <div class="na-head"><span>名称 / 标识</span><span>份额（倍数）</span><span>占比</span><span>分配数值</span><span style="text-align:right">操作</span></div>
+    <div id="naRows"></div>
+    <div class="na-btns">
+      <button type="button" id="naAvg">⚖️ 平均分配</button>
+      <button type="button" id="naAdd">＋ 添加一份</button>
+      <button type="button" id="naCopy">📋 复制结果</button>
     </div>
-    <div class="t-tip">上行算两日期相差天数；下行算某日期加/减 N 天后的日期（负数为往前）</div>`;
-  const A = box.querySelector('#tdA'), B = box.querySelector('#tdB'), out = box.querySelector('#tdOut');
-  const base = box.querySelector('#tdBase'), N = box.querySelector('#tdN'), out2 = box.querySelector('#tdOut2');
-  const days = (a, b) => Math.round((dayNum(b) - dayNum(a)) / 864e5);
-  const fmt = ds => { const d = parseDay(ds); return `${d.getMonth() + 1}月${d.getDate()}日`; };
-  const run1 = () => {
-    if (!A.value || !B.value) return;
-    const n = days(A.value, B.value);
-    out.textContent = `相差 ${Math.abs(n)} 天（${n >= 0 ? '往后' : '往前'}）· 终点 ${fmt(B.value)}`;
+    <div class="t-tip">
+      输入<b>总数</b>与<b>份数</b>，每份可直接改「分配数值 / 占比 / 份额（相对平均份的倍数）」三选一，其余项自动联动、未锁定份按原比例填满剩余，合计始终等于总数。
+      点 <b>🔒</b> 锁定某份后，调整其他份时它的数值保持不变（适合固定运费、固定成本）；锁定份额之和超过总数时会提示。
+      <b>份额</b> = 该份数值 ÷（总数 ÷ 份数），例如 3 份里某份填 2，表示它拿平均值 2 倍。<b>小数位</b>控制显示精度，计算按全精度进行。
+    </div>`;
+  const q = id => box.querySelector('#' + id);
+  const totalEl = q('naTotal'), countEl = q('naCount'), decEl = q('naDec'), rowsEl = q('naRows'), sumEl = q('naSummary');
+  const PALETTE = ['#3498db', '#e67e22', '#1e8449', '#9b59b6', '#e74c3c', '#16a085', '#d4a017', '#5d6d7e', '#c0392b', '#2980b9', '#7f8c8d', '#8e44ad', '#27ae60', '#d35400', '#2c3e50', '#795548', '#607d8b', '#ff7f50', '#4682b4', '#9370db'];
+  let parts = []; // 每项 { name, val, locked }
+  const num = (v, d) => { const x = parseFloat(v); return isNaN(x) ? d : x; };
+  const total = () => Math.max(0, num(totalEl.value, 0));
+  const dec = () => Math.max(0, Math.min(4, Math.round(num(decEl.value, 2))));
+  const fmt = x => { const d = dec(); return (isFinite(x) ? x : 0).toFixed(d); };
+
+  const ensureParts = () => {
+    const n = Math.max(1, Math.min(20, Math.round(num(countEl.value, 3))));
+    countEl.value = n;
+    const tt = total();
+    if (parts.length !== n) {
+      const old = parts.slice();
+      parts = [];
+      for (let i = 0; i < n; i++) parts.push(old[i] || { name: `第${i + 1}份`, val: tt / n, locked: false });
+    }
   };
-  const run2 = () => {
-    if (!base.value) return;
-    const v = parseInt(N.value, 10);
-    if (isNaN(v)) { out2.textContent = ''; return; }
-    const d = new Date(dayNum(base.value) + v * 864e5);
-    out2.textContent = `= ${isoDay(d)}（${fmt(d)}，周${'日一二三四五六'[d.getDay()]}）`;
+  // 以「未锁定份按当前比例填充剩余」的方式重算，保证 Σval === total
+  const rebalance = (pinIdx) => {
+    const tt = total();
+    ensureParts();
+    const lockedSum = parts.reduce((s, p) => s + (p.locked ? p.val : 0), 0);
+    const unlocked = parts.map((p, i) => ({ p, i })).filter(x => !x.p.locked);
+    if (!unlocked.length) return; // 全锁定：各份值不动（可能合计≠总数，摘要会提示）
+    let remain = Math.max(0, tt - lockedSum);
+    const pinned = pinIdx != null ? unlocked.find(x => x.i === pinIdx) : null;
+    if (pinned) {
+      const pv = Math.max(0, Math.min(remain, pinned.p.val));
+      pinned.p.val = pv; remain -= pv;
+      const others = unlocked.filter(x => x.i !== pinIdx);
+      const base = others.reduce((s, x) => s + Math.max(0, x.p.val), 0);
+      others.forEach(x => { x.p.val = base > 0 ? remain * Math.max(0, x.p.val) / base : remain / (others.length || 1); });
+    } else {
+      const base = unlocked.reduce((s, x) => s + Math.max(0, x.p.val), 0);
+      unlocked.forEach(x => { x.p.val = base > 0 ? remain * Math.max(0, x.p.val) / base : remain / unlocked.length; });
+    }
   };
-  A.oninput = run1; B.oninput = run1; base.oninput = run2; N.oninput = run2;
-  run1(); run2();
+  const render = () => {
+    ensureParts();
+    const tt = total(), n = parts.length, avg = tt / n;
+    rowsEl.innerHTML = parts.map((p, i) => {
+      const pct = tt > 0 ? p.val / tt * 100 : 0, share = avg > 0 ? p.val / avg : 0;
+      return `<div class="na-row" data-i="${i}">
+        <span class="na-name"><span class="na-dot" style="background:${PALETTE[i % PALETTE.length]}"></span><input type="text" value="${String(p.name).replace(/"/g, '&quot;')}" na-name="${i}" title="自定义名称"></span>
+        <input type="number" step="any" value="${+share.toFixed(4)}" na-share="${i}" title="相对平均份的倍数">
+        <span class="na-val"><input type="number" step="any" value="${+pct.toFixed(4)}" na-pct="${i}" title="占比 %" style="width:72px;display:inline-block"> %</span>
+        <span class="na-val"><input type="number" step="any" value="${+p.val.toFixed(4)}" na-val="${i}" title="分配数值"> <span class="na-bar" style="margin-top:4px"><i style="width:${Math.max(0, Math.min(100, pct))}%;background:${PALETTE[i % PALETTE.length]}"></i></span></span>
+        <span class="na-act"><button type="button" na-lock="${i}" title="${p.locked ? '解锁' : '锁定数值'}">${p.locked ? '🔒' : '🔓'}</button><button type="button" na-del="${i}" title="删除这一份">✕</button></span>
+      </div>`;
+    }).join('');
+    const sum = parts.reduce((s, p) => s + p.val, 0);
+    const lockedSum = parts.reduce((s, p) => s + (p.locked ? p.val : 0), 0);
+    const ok = Math.abs(sum - tt) < 0.005;
+    const over = lockedSum > tt + 0.005;
+    sumEl.innerHTML = `合计 <b class="${ok ? 'na-ok' : 'na-bad'}">${fmt(sum)}</b> / 总数 <b>${fmt(tt)}</b> ` +
+      (ok ? `<span class="na-ok">✓ 已平分</span>` : over ? `<span class="na-bad">⚠ 锁定值已超总数，请解锁或调小</span>` : `<span class="na-bad">⚠ 差 ${fmt(tt - sum)}（存在全锁定份）</span>`);
+    // 绑定
+    Array.prototype.forEach.call(rowsEl.querySelectorAll('[na-name]'), el => { el.oninput = () => { parts[+el.getAttribute('na-name')].name = el.value; }; });
+    Array.prototype.forEach.call(rowsEl.querySelectorAll('[na-share]'), el => {
+      el.oninput = () => { const i = +el.getAttribute('na-share'); parts[i].val = num(el.value, 0) * (tt / n); parts[i].locked = false; rebalance(i); render(); };
+    });
+    Array.prototype.forEach.call(rowsEl.querySelectorAll('[na-pct]'), el => {
+      el.oninput = () => { const i = +el.getAttribute('na-pct'); parts[i].val = num(el.value, 0) / 100 * tt; parts[i].locked = false; rebalance(i); render(); };
+    });
+    Array.prototype.forEach.call(rowsEl.querySelectorAll('[na-val]'), el => {
+      el.oninput = () => { const i = +el.getAttribute('na-val'); parts[i].val = num(el.value, 0); parts[i].locked = false; rebalance(i); render(); };
+    });
+    Array.prototype.forEach.call(rowsEl.querySelectorAll('[na-lock]'), el => {
+      el.onclick = () => { parts[+el.getAttribute('na-lock')].locked = !parts[+el.getAttribute('na-lock')].locked; render(); };
+    });
+    Array.prototype.forEach.call(rowsEl.querySelectorAll('[na-del]'), el => {
+      el.onclick = () => { const i = +el.getAttribute('na-del'); if (parts.length > 1) { parts.splice(i, 1); countEl.value = parts.length; rebalance(); render(); } };
+    });
+  };
+  totalEl.oninput = () => { rebalance(); render(); };
+  decEl.oninput = render;
+  countEl.oninput = () => { ensureParts(); rebalance(); render(); };
+  q('naAvg').onclick = () => {
+    const tt = total(), n = parts.length;
+    parts.forEach(p => { p.locked = false; p.val = tt / n; });
+    render();
+  };
+  q('naAdd').onclick = () => {
+    parts.push({ name: `第${parts.length + 1}份`, val: 0, locked: false });
+    countEl.value = parts.length; rebalance(); render();
+  };
+  q('naCopy').onclick = async () => {
+    const tt = total();
+    const lines = parts.map((p, i) => `${p.name}：${fmt(p.val)}（${fmt(tt ? p.val / tt * 100 : 0)}%${p.locked ? '，已锁定' : ''}）`);
+    const text = `总数 ${fmt(tt)}，共 ${parts.length} 份\n` + lines.join('\n') + `\n合计 ${fmt(parts.reduce((s, p) => s + p.val, 0))}`;
+    let ok = false;
+    try { if (navigator.clipboard && navigator.clipboard.writeText) { await navigator.clipboard.writeText(text); ok = true; } } catch (_) {}
+    const btn = q('naCopy'), old = '📋 复制结果'; btn.textContent = ok ? '✓ 已复制' : '请手动选择复制';
+    setTimeout(() => { btn.textContent = old; }, 1300);
+  };
+  // 初始化：等分
+  ensureParts();
+  parts.forEach(p => { p.val = total() / parts.length; });
+  render();
+  box.__na = {
+    get parts() { return parts.map(p => ({ ...p })); },
+    get sum() { return parts.reduce((s, p) => s + p.val, 0); },
+    rebalance: rebalance, render: render,
+    // 与 UI oninput / onclick 完全相同的联动逻辑，供无 DOM 桩的回归环境直接驱动
+    setVal: (i, v) => { if (parts[i]) { parts[i].val = num(v, 0); parts[i].locked = false; rebalance(i); render(); } },
+    setPct: (i, v) => { if (parts[i]) { parts[i].val = num(v, 0) / 100 * total(); parts[i].locked = false; rebalance(i); render(); } },
+    setShare: (i, v) => { if (parts[i]) { parts[i].val = num(v, 0) * (total() / parts.length); parts[i].locked = false; rebalance(i); render(); } },
+    toggleLock: (i) => { if (parts[i]) { parts[i].locked = !parts[i].locked; render(); } },
+    setCount: (n) => { countEl.value = n; ensureParts(); rebalance(); render(); },
+    avg: () => { const tt = total(), n = parts.length; parts.forEach(p => { p.locked = false; p.val = tt / n; }); render(); },
+  };
   return box;
 }
 
@@ -7731,7 +7853,7 @@ const TOOLS = [
   { id: 'colorconv', name: '色值转换', icon: '🎨', desc: '色号识别 / Pantone色值', build: buildToolColor },
   { id: 'qr', name: '二维码/条形码', icon: '🔳', desc: '二维码 + Code128/EAN', build: buildToolQr },
   { id: 'watermark', name: '图片水印', icon: '💧', desc: '图片 / PDF 加水印', build: buildToolWatermark },
-  { id: 'date', name: '日期计算', icon: '📅', desc: '日期推算与差值', build: buildToolDate },
+  { id: 'allocate', name: '数值分配', icon: '🧮', desc: '总数拆多份 · 份额/占比联动', build: buildToolAllocate },
   { id: 'container', name: '装柜大师', icon: '🚢', desc: '混装 3D 预演 · 20GP/40GP/40HQ', build: buildToolContainer },
   { id: 'tz', name: '全球时差', icon: '🕐', desc: '多城市时间对照', build: buildToolTime },
   { id: 'rate', name: '汇率换算', icon: '💱', desc: FX_LIST.length + ' 币种 · 实时汇率', build: buildToolRate },
@@ -15781,7 +15903,7 @@ if (typeof globalThis !== 'undefined') {
     PD_DS, PD_DS_QUICK, outSizeOf, composeOutput, scaleToLongSide,
     naturalCompare, longestRun, medianOf, pairFrameFiles, frameOutName, sanitizeName, tagSize, stampNow, sortImgFiles, pickImgFiles, skipSummary, fileRelName, fileBaseName,
     sniffImageKind, decodeToCanvas, canvasOfSize, IMG_EXT_OK_RE,
-    buildToolSize, buildToolResize, buildToolCompress, buildToolPalette, buildToolDate, buildToolContainer, buildToolTime, buildToolRate, buildToolCalc,
+    buildToolSize, buildToolResize, buildToolCompress, buildToolPalette, buildToolAllocate, buildToolContainer, buildToolTime, buildToolRate, buildToolCalc,
     tsMmToInchFrac, tsParseInchFrac, tsGcd,
     buildToolQr, buildToolWatermark, buildToolColor,
     qrEncode, qrCanvas, qrCapacity, qrPickVersion, utf8Bytes,
@@ -15823,6 +15945,7 @@ init();
 // ⚠️ 每次发版要在 CHANGELOG 最上面加一条 {d:'YYYY-MM-DD', t:'本版改了什么（简述）'}，日期用当天。
 (function () {
   var CHANGELOG = [
+    { d: '2026-12-11m', t: '「日期计算」替换为「数值分配」：输入总数与份数后，每份可直接改名称/数值/占比/份额（平均份的倍数），四项实时联动；未锁定份按比例填满剩余保证合计恒等于总数，支持锁定固定份额、增删份、平均分配与一键复制结果' },
     { d: '2026-12-11l', t: '传图识色的 5 个主色卡片改为一排显示（不再第 5 个掉到第二排）：缩略图缩窄 + 卡片弹性平分宽度' },
     { d: '2026-12-11k', t: '传图识色只提取 5 个大面积主色（原 8 个），并自动过滤占比很小的黑字/深灰字（正文文字），不再把文字的黑色当成主色' },
     { d: '2026-12-11j', t: '色值转换布局重排：传图识色区移到最上方，完整色值区在下带标题；传图后自动显示占比最高主色的完整色值（无需点色块），并去掉传图卡片上的「近似」按钮' },
