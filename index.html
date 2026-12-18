@@ -3777,6 +3777,7 @@ function buildToolAllocate() {
   const totalEl = q('naTotal'), countEl = q('naCount'), decEl = q('naDec'), rowsEl = q('naRows'), sumEl = q('naSummary');
   const PALETTE = ['#3498db', '#e67e22', '#1e8449', '#9b59b6', '#e74c3c', '#16a085', '#d4a017', '#5d6d7e', '#c0392b', '#2980b9', '#7f8c8d', '#8e44ad', '#27ae60', '#d35400', '#2c3e50', '#795548', '#607d8b', '#ff7f50', '#4682b4', '#9370db'];
   let parts = []; // 每项 { name, val, locked }
+  let avgOn = false; // 「✓ 已平分」徽章只在点过「一键平均」后显示，手动填写不算平分
   const num = (v, d) => { const x = parseFloat(v); return isNaN(x) ? d : x; };
   const total = () => Math.max(0, num(totalEl.value, 0));
   const dec = () => Math.max(0, Math.min(4, Math.round(num(decEl.value, 2))));
@@ -3814,7 +3815,7 @@ function buildToolAllocate() {
     const ok = Math.abs(sum - tt) < 0.005;
     const over = lockedSum > tt + 0.005;
     sumEl.innerHTML = `合计 <b class="${ok ? 'na-ok' : 'na-bad'}">${fmt(sum)}</b> / 总数 <b>${fmt(tt)}</b> ` +
-      (ok ? `<span class="na-ok">✓ 已平分</span>` : over ? `<span class="na-bad">⚠ 锁定值已超总数，请解锁或调小</span>` : `<span class="na-bad">还差 ${fmt(tt - sum)}，继续填或点「一键平均」</span>`);
+      (ok ? (avgOn ? `<span class="na-ok">✓ 已平分</span>` : '') : over ? `<span class="na-bad">⚠ 锁定值已超总数，请解锁或调小</span>` : `<span class="na-bad">还差 ${fmt(tt - sum)}，继续填或点「一键平均」</span>`);
   };
   const render = () => {
     ensureParts();
@@ -3833,21 +3834,21 @@ function buildToolAllocate() {
     // 绑定
     Array.prototype.forEach.call(rowsEl.querySelectorAll('[na-name]'), el => { el.oninput = () => { parts[+el.getAttribute('na-name')].name = el.value; }; });
     Array.prototype.forEach.call(rowsEl.querySelectorAll('[na-pct]'), el => {
-      el.oninput = () => { const i = +el.getAttribute('na-pct'); parts[i].val = num(el.value, 0) / 100 * total(); refresh({ i: i, f: 'pct' }); };
+      el.oninput = () => { const i = +el.getAttribute('na-pct'); parts[i].val = num(el.value, 0) / 100 * total(); avgOn = false; refresh({ i: i, f: 'pct' }); };
     });
     Array.prototype.forEach.call(rowsEl.querySelectorAll('[na-val]'), el => {
-      el.oninput = () => { const i = +el.getAttribute('na-val'); const v = el.value.trim(); parts[i].val = v === '' ? null : num(v, 0); refresh({ i: i, f: 'val' }); };
+      el.oninput = () => { const i = +el.getAttribute('na-val'); const v = el.value.trim(); parts[i].val = v === '' ? null : num(v, 0); avgOn = false; refresh({ i: i, f: 'val' }); };
     });
     Array.prototype.forEach.call(rowsEl.querySelectorAll('[na-lock]'), el => {
       el.onclick = () => { parts[+el.getAttribute('na-lock')].locked = !parts[+el.getAttribute('na-lock')].locked; render(); };
     });
     Array.prototype.forEach.call(rowsEl.querySelectorAll('[na-del]'), el => {
-      el.onclick = () => { const i = +el.getAttribute('na-del'); if (parts.length > 1) { parts.splice(i, 1); countEl.value = parts.length; render(); } };
+      el.onclick = () => { const i = +el.getAttribute('na-del'); if (parts.length > 1) { parts.splice(i, 1); countEl.value = parts.length; avgOn = false; render(); } };
     });
   };
-  totalEl.oninput = () => { refresh(); };
+  totalEl.oninput = () => { avgOn = false; refresh(); };
   decEl.oninput = updateSummary;
-  countEl.oninput = () => { ensureParts(); render(); };
+  countEl.oninput = () => { ensureParts(); avgOn = false; render(); };
   // 一键平均：仅点击时执行——锁定份保持不变，剩余总数平分给未锁定份
   q('naAvg').onclick = () => {
     const tt = total();
@@ -3855,11 +3856,12 @@ function buildToolAllocate() {
     const lockedSum = parts.reduce((s, p) => s + (p.locked ? (p.val || 0) : 0), 0);
     const share = unlocked.length ? Math.max(0, tt - lockedSum) / unlocked.length : 0;
     unlocked.forEach(p => { p.val = share; });
+    avgOn = true;
     render();
   };
   q('naAdd').onclick = () => {
     parts.push({ name: `第${parts.length + 1}份`, val: null, locked: false });
-    countEl.value = parts.length; render();
+    countEl.value = parts.length; avgOn = false; render();
   };
   q('naCopy').onclick = async () => {
     const tt = total();
@@ -3878,16 +3880,17 @@ function buildToolAllocate() {
     get sum() { return parts.reduce((s, p) => s + (p.val || 0), 0); },
     render: render, refresh: refresh,
     // 与 UI oninput / onclick 完全相同的联动逻辑，供无 DOM 桩的回归环境直接驱动
-    setVal: (i, v) => { if (parts[i]) { parts[i].val = v === '' || v == null ? null : num(v, 0); refresh({ i: i, f: 'val' }); } },
-    setPct: (i, v) => { if (parts[i]) { parts[i].val = num(v, 0) / 100 * total(); refresh({ i: i, f: 'pct' }); } },
+    setVal: (i, v) => { if (parts[i]) { parts[i].val = v === '' || v == null ? null : num(v, 0); avgOn = false; refresh({ i: i, f: 'val' }); } },
+    setPct: (i, v) => { if (parts[i]) { parts[i].val = num(v, 0) / 100 * total(); avgOn = false; refresh({ i: i, f: 'pct' }); } },
     toggleLock: (i) => { if (parts[i]) { parts[i].locked = !parts[i].locked; render(); } },
-    setCount: (n) => { countEl.value = n; ensureParts(); render(); },
+    setCount: (n) => { countEl.value = n; ensureParts(); avgOn = false; render(); },
     avg: () => {
       const tt = total();
       const unlocked = parts.filter(p => !p.locked);
       const lockedSum = parts.reduce((s, p) => s + (p.locked ? (p.val || 0) : 0), 0);
       const share = unlocked.length ? Math.max(0, tt - lockedSum) / unlocked.length : 0;
       unlocked.forEach(p => { p.val = share; });
+      avgOn = true;
       render();
     },
   };
@@ -15948,6 +15951,7 @@ init();
 // ⚠️ 每次发版要在 CHANGELOG 最上面加一条 {d:'YYYY-MM-DD', t:'本版改了什么（简述）'}，日期用当天。
 (function () {
   var CHANGELOG = [
+    { d: '2026-12-11r', t: '数值分配：「✓ 已平分」徽章只在点过「一键平均」后显示；手动把各份填满总数时不再显示（那不是平分的结果），一旦手动改动就消失' },
     { d: '2026-12-11q', t: '数值分配改为全手动：打开时数值空白不再自动平分，填一份只算这一份的占比、绝不自动改动其他份；「平均分配」升级为「一键平均」按钮（点一下才把剩余平分，锁定份不动）；修复名称框超宽压到数值框的叠压问题，并清理渲染高度为 0 的隐形进度条' },
     { d: '2026-12-11p', t: '数值分配修复「分配数值填不进去」：填数值时改为就地刷新输入框（不再整段重建 DOM），可连续输入、焦点不丢，占比实时自动算出；反向填占比也照常反推数值' },
     { d: '2026-12-11o', t: '数值分配：小数位默认值改为 0（显示整数，需要精度可自行调大）' },
