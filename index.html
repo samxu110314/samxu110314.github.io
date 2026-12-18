@@ -815,10 +815,8 @@
   .na-row:nth-child(even) { background: rgba(0,0,0,.012); }
   .na-name { display: flex; align-items: center; gap: 6px; }
   .na-dot { width: 10px; height: 10px; border-radius: 3px; flex-shrink: 0; border: 1px solid rgba(0,0,0,.12); }
-  .na-row input[type=number] { width: 100%; padding: 3px 6px; font-family: inherit; font-size: 12.5px; }
+  .na-row input { width: 100%; min-width: 0; box-sizing: border-box; padding: 3px 6px; font-family: inherit; font-size: 12.5px; }
   .na-val { font-variant-numeric: tabular-nums; text-align: right; }
-  .na-bar { height: 8px; border-radius: 4px; background: #eef3f7; overflow: hidden; }
-  .na-bar > i { display: block; height: 100%; border-radius: 4px; }
   .na-act { display: flex; gap: 4px; justify-content: flex-end; }
   .na-act button { border: 1px solid var(--border); background: #f4f7fa; border-radius: 5px; padding: 2px 7px; font-size: 11px; cursor: pointer; color: var(--text); font-family: inherit; }
   .na-act button:hover { border-color: var(--c-sales, #3498db); color: var(--c-sales, #3498db); }
@@ -3753,7 +3751,7 @@ bindDropImage(box, fileEl);
 // ---- 3) 数值分配（总数拆多份 · 数值/占比双向联动 · 锁定 · 合计校验） ----
 function buildToolAllocate() {
   const box = document.createElement('div');
-  box.innerHTML = `<h4>🧮 数值分配 <small style="color:var(--text-light);font-weight:400">（总数拆成多份 · 数值/占比实时联动）</small></h4>
+  box.innerHTML = `<h4>🧮 数值分配 <small style="color:var(--text-light);font-weight:400">（总数拆成多份 · 手动填写 · 占比自动算）</small></h4>
     <div class="tool-row">
       <span style="color:var(--text-light);font-size:12px">总数</span>
       <input id="naTotal" type="number" value="1000" step="any" style="width:120px">
@@ -3766,14 +3764,14 @@ function buildToolAllocate() {
     <div class="na-head"><span>名称 / 标识</span><span>分配数值</span><span>占比</span><span style="text-align:right">操作</span></div>
     <div id="naRows"></div>
     <div class="na-btns">
-      <button type="button" id="naAvg">⚖️ 平均分配</button>
+      <button type="button" id="naAvg">⚖️ 一键平均</button>
       <button type="button" id="naAdd">＋ 添加一份</button>
       <button type="button" id="naCopy">📋 复制结果</button>
     </div>
     <div class="t-tip">
-      输入<b>总数</b>与<b>份数</b>，直接填每份的<b>分配数值</b>，后面的<b>占比</b>会自动算出（也可反向填占比反推数值）；未锁定份按原比例填满剩余，合计始终等于总数。
-      点 <b>🔒</b> 锁定某份后，调整其他份时它的数值保持不变（适合固定运费、固定成本）；锁定数值之和超过总数时会提示。
-      <b>占比</b> = 该份数值 ÷ 总数，例如 3 份里某份填 30，表示它拿总数的 30%。<b>小数位</b>控制显示精度，计算按全精度进行。
+      <b>手动填写</b>：打开时数值空白，直接在「分配数值」里填每份的金额/数量，后面的<b>占比</b>自动算出（也可反向填占比反推数值）；各份互不影响，合计与总数的差额在上方实时提示。
+      只有点 <b>⚖️ 一键平均</b> 才会把总数平分到各份（已 🔒 锁定的份保持不变），不点击不会自动改动你填的数。
+      <b>小数位</b>控制合计与复制结果的显示精度，计算按全精度进行。
     </div>`;
   const q = id => box.querySelector('#' + id);
   const totalEl = q('naTotal'), countEl = q('naCount'), decEl = q('naDec'), rowsEl = q('naRows'), sumEl = q('naSummary');
@@ -3787,67 +3785,47 @@ function buildToolAllocate() {
   const ensureParts = () => {
     const n = Math.max(1, Math.min(20, Math.round(num(countEl.value, 3))));
     countEl.value = n;
-    const tt = total();
     if (parts.length !== n) {
       const old = parts.slice();
       parts = [];
-      for (let i = 0; i < n; i++) parts.push(old[i] || { name: `第${i + 1}份`, val: tt / n, locked: false });
+      for (let i = 0; i < n; i++) parts.push(old[i] || { name: `第${i + 1}份`, val: null, locked: false });
     }
   };
-  // 以「未锁定份按当前比例填充剩余」的方式重算，保证 Σval === total
-  const rebalance = (pinIdx) => {
-    const tt = total();
-    ensureParts();
-    const lockedSum = parts.reduce((s, p) => s + (p.locked ? p.val : 0), 0);
-    const unlocked = parts.map((p, i) => ({ p, i })).filter(x => !x.p.locked);
-    if (!unlocked.length) return; // 全锁定：各份值不动（可能合计≠总数，摘要会提示）
-    let remain = Math.max(0, tt - lockedSum);
-    const pinned = pinIdx != null ? unlocked.find(x => x.i === pinIdx) : null;
-    if (pinned) {
-      const pv = Math.max(0, Math.min(remain, pinned.p.val));
-      pinned.p.val = pv; remain -= pv;
-      const others = unlocked.filter(x => x.i !== pinIdx);
-      const base = others.reduce((s, x) => s + Math.max(0, x.p.val), 0);
-      others.forEach(x => { x.p.val = base > 0 ? remain * Math.max(0, x.p.val) / base : remain / (others.length || 1); });
-    } else {
-      const base = unlocked.reduce((s, x) => s + Math.max(0, x.p.val), 0);
-      unlocked.forEach(x => { x.p.val = base > 0 ? remain * Math.max(0, x.p.val) / base : remain / unlocked.length; });
-    }
-  };
-  // 就地刷新：只更新各输入框的值 / 进度条 / 合计，不重建 DOM（保持焦点，可连续填写）
+  // 就地刷新：只更新各输入框的值 / 合计，不重建 DOM（保持焦点，可连续填写）
   // skip = { i, f }：第 i 行的 f 输入框正在被编辑，不覆盖它的值（否则输入到一半被打回）
+  // 全手动语义：各份互不影响，这里只做「数值→占比」的显示联动，绝不改动其他份
   const refresh = (skip) => {
     const tt = total();
     const rows = rowsEl.querySelectorAll('.na-row');
     Array.prototype.forEach.call(rows, (row, i) => {
       const p = parts[i]; if (!p) return;
-      const pct = tt > 0 ? p.val / tt * 100 : 0;
+      const empty = p.val == null;
+      const pct = !empty && tt > 0 ? p.val / tt * 100 : null;
       const vEl = row.querySelector('[na-val]'), pEl = row.querySelector('[na-pct]');
-      if (vEl && !(skip && skip.i === i && skip.f === 'val')) vEl.value = +p.val.toFixed(4);
-      if (pEl && !(skip && skip.i === i && skip.f === 'pct')) pEl.value = +pct.toFixed(4);
-      const bar = row.querySelector('.na-bar > i');
-      if (bar) bar.style.width = Math.max(0, Math.min(100, pct)) + '%';
+      if (vEl && !(skip && skip.i === i && skip.f === 'val')) vEl.value = empty ? '' : +p.val.toFixed(4);
+      if (pEl && !(skip && skip.i === i && skip.f === 'pct')) pEl.value = pct == null ? '' : +pct.toFixed(4);
     });
     updateSummary();
   };
   const updateSummary = () => {
     const tt = total();
-    const sum = parts.reduce((s, p) => s + p.val, 0);
-    const lockedSum = parts.reduce((s, p) => s + (p.locked ? p.val : 0), 0);
+    const sum = parts.reduce((s, p) => s + (p.val || 0), 0);
+    const lockedSum = parts.reduce((s, p) => s + (p.locked ? (p.val || 0) : 0), 0);
     const ok = Math.abs(sum - tt) < 0.005;
     const over = lockedSum > tt + 0.005;
     sumEl.innerHTML = `合计 <b class="${ok ? 'na-ok' : 'na-bad'}">${fmt(sum)}</b> / 总数 <b>${fmt(tt)}</b> ` +
-      (ok ? `<span class="na-ok">✓ 已平分</span>` : over ? `<span class="na-bad">⚠ 锁定值已超总数，请解锁或调小</span>` : `<span class="na-bad">⚠ 差 ${fmt(tt - sum)}（存在全锁定份）</span>`);
+      (ok ? `<span class="na-ok">✓ 已平分</span>` : over ? `<span class="na-bad">⚠ 锁定值已超总数，请解锁或调小</span>` : `<span class="na-bad">还差 ${fmt(tt - sum)}，继续填或点「一键平均」</span>`);
   };
   const render = () => {
     ensureParts();
     const tt = total(), n = parts.length;
     rowsEl.innerHTML = parts.map((p, i) => {
-      const pct = tt > 0 ? p.val / tt * 100 : 0;
+      const empty = p.val == null;
+      const pct = !empty && tt > 0 ? p.val / tt * 100 : null;
       return `<div class="na-row" data-i="${i}">
         <span class="na-name"><span class="na-dot" style="background:${PALETTE[i % PALETTE.length]}"></span><input type="text" value="${String(p.name).replace(/"/g, '&quot;')}" na-name="${i}" title="自定义名称"></span>
-        <span class="na-val"><input type="number" step="any" value="${+p.val.toFixed(4)}" na-val="${i}" title="分配数值"> <span class="na-bar" style="margin-top:4px"><i style="width:${Math.max(0, Math.min(100, pct))}%;background:${PALETTE[i % PALETTE.length]}"></i></span></span>
-        <span class="na-val"><input type="number" step="any" value="${+pct.toFixed(4)}" na-pct="${i}" title="占比 %" style="width:72px;display:inline-block"> %</span>
+        <span class="na-val"><input type="number" step="any" value="${empty ? '' : +p.val.toFixed(4)}" na-val="${i}" title="分配数值" placeholder="待填写"></span>
+        <span class="na-val"><input type="number" step="any" value="${pct == null ? '' : +pct.toFixed(4)}" na-pct="${i}" title="占比 %" style="width:72px;display:inline-block" placeholder="自动"> %</span>
         <span class="na-act"><button type="button" na-lock="${i}" title="${p.locked ? '解锁' : '锁定数值'}">${p.locked ? '🔒' : '🔓'}</button><button type="button" na-del="${i}" title="删除这一份">✕</button></span>
       </div>`;
     }).join('');
@@ -3855,53 +3833,63 @@ function buildToolAllocate() {
     // 绑定
     Array.prototype.forEach.call(rowsEl.querySelectorAll('[na-name]'), el => { el.oninput = () => { parts[+el.getAttribute('na-name')].name = el.value; }; });
     Array.prototype.forEach.call(rowsEl.querySelectorAll('[na-pct]'), el => {
-      el.oninput = () => { const i = +el.getAttribute('na-pct'); parts[i].val = num(el.value, 0) / 100 * total(); parts[i].locked = false; rebalance(i); refresh({ i: i, f: 'pct' }); };
+      el.oninput = () => { const i = +el.getAttribute('na-pct'); parts[i].val = num(el.value, 0) / 100 * total(); refresh({ i: i, f: 'pct' }); };
     });
     Array.prototype.forEach.call(rowsEl.querySelectorAll('[na-val]'), el => {
-      el.oninput = () => { const i = +el.getAttribute('na-val'); parts[i].val = num(el.value, 0); parts[i].locked = false; rebalance(i); refresh({ i: i, f: 'val' }); };
+      el.oninput = () => { const i = +el.getAttribute('na-val'); const v = el.value.trim(); parts[i].val = v === '' ? null : num(v, 0); refresh({ i: i, f: 'val' }); };
     });
     Array.prototype.forEach.call(rowsEl.querySelectorAll('[na-lock]'), el => {
       el.onclick = () => { parts[+el.getAttribute('na-lock')].locked = !parts[+el.getAttribute('na-lock')].locked; render(); };
     });
     Array.prototype.forEach.call(rowsEl.querySelectorAll('[na-del]'), el => {
-      el.onclick = () => { const i = +el.getAttribute('na-del'); if (parts.length > 1) { parts.splice(i, 1); countEl.value = parts.length; rebalance(); render(); } };
+      el.onclick = () => { const i = +el.getAttribute('na-del'); if (parts.length > 1) { parts.splice(i, 1); countEl.value = parts.length; render(); } };
     });
   };
-  totalEl.oninput = () => { rebalance(); render(); };
-  decEl.oninput = render;
-  countEl.oninput = () => { ensureParts(); rebalance(); render(); };
+  totalEl.oninput = () => { refresh(); };
+  decEl.oninput = updateSummary;
+  countEl.oninput = () => { ensureParts(); render(); };
+  // 一键平均：仅点击时执行——锁定份保持不变，剩余总数平分给未锁定份
   q('naAvg').onclick = () => {
-    const tt = total(), n = parts.length;
-    parts.forEach(p => { p.locked = false; p.val = tt / n; });
+    const tt = total();
+    const unlocked = parts.filter(p => !p.locked);
+    const lockedSum = parts.reduce((s, p) => s + (p.locked ? (p.val || 0) : 0), 0);
+    const share = unlocked.length ? Math.max(0, tt - lockedSum) / unlocked.length : 0;
+    unlocked.forEach(p => { p.val = share; });
     render();
   };
   q('naAdd').onclick = () => {
-    parts.push({ name: `第${parts.length + 1}份`, val: 0, locked: false });
-    countEl.value = parts.length; rebalance(); render();
+    parts.push({ name: `第${parts.length + 1}份`, val: null, locked: false });
+    countEl.value = parts.length; render();
   };
   q('naCopy').onclick = async () => {
     const tt = total();
-    const lines = parts.map((p, i) => `${p.name}：${fmt(p.val)}（${fmt(tt ? p.val / tt * 100 : 0)}%${p.locked ? '，已锁定' : ''}）`);
-    const text = `总数 ${fmt(tt)}，共 ${parts.length} 份\n` + lines.join('\n') + `\n合计 ${fmt(parts.reduce((s, p) => s + p.val, 0))}`;
+    const lines = parts.map((p, i) => `${p.name}：${p.val == null ? '（未填）' : fmt(p.val)}（${fmt(tt && p.val != null ? p.val / tt * 100 : 0)}%${p.locked ? '，已锁定' : ''}）`);
+    const text = `总数 ${fmt(tt)}，共 ${parts.length} 份\n` + lines.join('\n') + `\n合计 ${fmt(parts.reduce((s, p) => s + (p.val || 0), 0))}`;
     let ok = false;
     try { if (navigator.clipboard && navigator.clipboard.writeText) { await navigator.clipboard.writeText(text); ok = true; } } catch (_) {}
     const btn = q('naCopy'), old = '📋 复制结果'; btn.textContent = ok ? '✓ 已复制' : '请手动选择复制';
     setTimeout(() => { btn.textContent = old; }, 1300);
   };
-  // 初始化：等分
+  // 初始化：数值空白，等用户手动填写（点「一键平均」才等分）
   ensureParts();
-  parts.forEach(p => { p.val = total() / parts.length; });
   render();
   box.__na = {
     get parts() { return parts.map(p => ({ ...p })); },
-    get sum() { return parts.reduce((s, p) => s + p.val, 0); },
-    rebalance: rebalance, render: render,
+    get sum() { return parts.reduce((s, p) => s + (p.val || 0), 0); },
+    render: render, refresh: refresh,
     // 与 UI oninput / onclick 完全相同的联动逻辑，供无 DOM 桩的回归环境直接驱动
-    setVal: (i, v) => { if (parts[i]) { parts[i].val = num(v, 0); parts[i].locked = false; rebalance(i); render(); } },
-    setPct: (i, v) => { if (parts[i]) { parts[i].val = num(v, 0) / 100 * total(); parts[i].locked = false; rebalance(i); render(); } },
+    setVal: (i, v) => { if (parts[i]) { parts[i].val = v === '' || v == null ? null : num(v, 0); refresh({ i: i, f: 'val' }); } },
+    setPct: (i, v) => { if (parts[i]) { parts[i].val = num(v, 0) / 100 * total(); refresh({ i: i, f: 'pct' }); } },
     toggleLock: (i) => { if (parts[i]) { parts[i].locked = !parts[i].locked; render(); } },
-    setCount: (n) => { countEl.value = n; ensureParts(); rebalance(); render(); },
-    avg: () => { const tt = total(), n = parts.length; parts.forEach(p => { p.locked = false; p.val = tt / n; }); render(); },
+    setCount: (n) => { countEl.value = n; ensureParts(); render(); },
+    avg: () => {
+      const tt = total();
+      const unlocked = parts.filter(p => !p.locked);
+      const lockedSum = parts.reduce((s, p) => s + (p.locked ? (p.val || 0) : 0), 0);
+      const share = unlocked.length ? Math.max(0, tt - lockedSum) / unlocked.length : 0;
+      unlocked.forEach(p => { p.val = share; });
+      render();
+    },
   };
   return box;
 }
@@ -7868,7 +7856,7 @@ const TOOLS = [
   { id: 'colorconv', name: '色值转换', icon: '🎨', desc: '色号识别 / Pantone色值', build: buildToolColor },
   { id: 'qr', name: '二维码/条形码', icon: '🔳', desc: '二维码 + Code128/EAN', build: buildToolQr },
   { id: 'watermark', name: '图片水印', icon: '💧', desc: '图片 / PDF 加水印', build: buildToolWatermark },
-  { id: 'allocate', name: '数值分配', icon: '🧮', desc: '总数拆多份 · 数值/占比联动', build: buildToolAllocate },
+  { id: 'allocate', name: '数值分配', icon: '🧮', desc: '总数拆多份 · 手动填写 · 一键平均', build: buildToolAllocate },
   { id: 'container', name: '装柜大师', icon: '🚢', desc: '混装 3D 预演 · 20GP/40GP/40HQ', build: buildToolContainer },
   { id: 'tz', name: '全球时差', icon: '🕐', desc: '多城市时间对照', build: buildToolTime },
   { id: 'rate', name: '汇率换算', icon: '💱', desc: FX_LIST.length + ' 币种 · 实时汇率', build: buildToolRate },
@@ -15960,6 +15948,7 @@ init();
 // ⚠️ 每次发版要在 CHANGELOG 最上面加一条 {d:'YYYY-MM-DD', t:'本版改了什么（简述）'}，日期用当天。
 (function () {
   var CHANGELOG = [
+    { d: '2026-12-11q', t: '数值分配改为全手动：打开时数值空白不再自动平分，填一份只算这一份的占比、绝不自动改动其他份；「平均分配」升级为「一键平均」按钮（点一下才把剩余平分，锁定份不动）；修复名称框超宽压到数值框的叠压问题，并清理渲染高度为 0 的隐形进度条' },
     { d: '2026-12-11p', t: '数值分配修复「分配数值填不进去」：填数值时改为就地刷新输入框（不再整段重建 DOM），可连续输入、焦点不丢，占比实时自动算出；反向填占比也照常反推数值' },
     { d: '2026-12-11o', t: '数值分配：小数位默认值改为 0（显示整数，需要精度可自行调大）' },
     { d: '2026-12-11n', t: '数值分配面板精简：去掉「份额」列，只留数值与占比两项联动；表格由 5 列均分撑满改成固定列宽靠左排列（名称/数值/占比/操作），不再从左到右拉得很长很分散' },
