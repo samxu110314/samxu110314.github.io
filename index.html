@@ -3804,7 +3804,7 @@ function buildToolAllocate() {
       const pct = !empty && tt > 0 ? p.val / tt * 100 : null;
       const vEl = row.querySelector('[na-val]'), pEl = row.querySelector('[na-pct]');
       if (vEl && !(skip && skip.i === i && skip.f === 'val')) vEl.value = empty ? '' : +p.val.toFixed(4);
-      if (pEl && !(skip && skip.i === i && skip.f === 'pct')) pEl.value = pct == null ? '' : +pct.toFixed(4);
+      if (pEl && !(skip && skip.i === i && skip.f === 'pct')) pEl.value = pct == null ? '' : +pct.toFixed(1);
     });
     updateSummary();
   };
@@ -3826,7 +3826,7 @@ function buildToolAllocate() {
       return `<div class="na-row" data-i="${i}">
         <span class="na-name"><span class="na-dot" style="background:${PALETTE[i % PALETTE.length]}"></span><input type="text" value="${String(p.name).replace(/"/g, '&quot;')}" na-name="${i}" title="自定义名称"></span>
         <span class="na-val"><input type="number" step="any" value="${empty ? '' : +p.val.toFixed(4)}" na-val="${i}" title="分配数值" placeholder="待填写"></span>
-        <span class="na-val"><input type="number" step="any" value="${pct == null ? '' : +pct.toFixed(4)}" na-pct="${i}" title="占比 %" style="width:72px;display:inline-block" placeholder="自动"> %</span>
+        <span class="na-val"><input type="number" step="any" value="${pct == null ? '' : +pct.toFixed(1)}" na-pct="${i}" title="占比 %" style="width:72px;display:inline-block" placeholder="自动"> %</span>
         <span class="na-act"><button type="button" na-lock="${i}" title="${p.locked ? '解锁' : '锁定数值'}">${p.locked ? '🔒' : '🔓'}</button><button type="button" na-del="${i}" title="删除这一份">✕</button></span>
       </div>`;
     }).join('');
@@ -15951,6 +15951,7 @@ init();
 // ⚠️ 每次发版要在 CHANGELOG 最上面加一条 {d:'YYYY-MM-DD', t:'本版改了什么（简述）'}，日期用当天。
 (function () {
   var CHANGELOG = [
+    { d: '2026-12-11s', t: '数值分配：占比显示保留 1 位小数（原 4 位太长，如 26.3158% → 26.3%）；计算仍按全精度，只精简显示' },
     { d: '2026-12-11r', t: '数值分配：「✓ 已平分」徽章只在点过「一键平均」后显示；手动把各份填满总数时不再显示（那不是平分的结果），一旦手动改动就消失' },
     { d: '2026-12-11q', t: '数值分配改为全手动：打开时数值空白不再自动平分，填一份只算这一份的占比、绝不自动改动其他份；「平均分配」升级为「一键平均」按钮（点一下才把剩余平分，锁定份不动）；修复名称框超宽压到数值框的叠压问题，并清理渲染高度为 0 的隐形进度条' },
     { d: '2026-12-11p', t: '数值分配修复「分配数值填不进去」：填数值时改为就地刷新输入框（不再整段重建 DOM），可连续输入、焦点不丢，占比实时自动算出；反向填占比也照常反推数值' },
