@@ -1363,27 +1363,18 @@
   </symbol>
 
   <!-- ⑧ 原日期计算图标：3D 日历（工具已改为数值分配，图标 symbol 保留备用） -->
-  <symbol id="ic-date" viewBox="0 0 64 64">
-    <defs>
-      <linearGradient id="gDt" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#FF8E8E"/><stop offset="1" stop-color="#E0484B"/></linearGradient>
-      <linearGradient id="gDtD" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#B9393C"/><stop offset="1" stop-color="#8E2A2D"/></linearGradient>
-      <linearGradient id="gPg" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#FFFFFF"/><stop offset="1" stop-color="#EDF1F6"/></linearGradient>
-    </defs>
-    <ellipse cx="32" cy="55" rx="15" ry="3" fill="#0d1b2a" opacity=".13"/>
-    <rect x="19" y="9" width="3.6" height="9" rx="1.8" fill="#AAB6C4"/>
-    <rect x="41.4" y="9" width="3.6" height="9" rx="1.8" fill="#AAB6C4"/>
-    <rect x="10" y="16" width="44" height="35" rx="5.5" fill="url(#gDtD)" transform="translate(0,3)"/>
-    <rect x="10" y="14" width="44" height="35" rx="5.5" fill="url(#gPg)"/>
-    <path d="M15.5 14 H48.5 A5.5 5.5 0 0 1 54 19.5 V26 H10 V19.5 A5.5 5.5 0 0 1 15.5 14 Z" fill="url(#gDt)"/>
-    <path d="M15.5 14 H48.5 A5.5 5.5 0 0 1 54 19.5 V26 H10 V19.5 A5.5 5.5 0 0 1 15.5 14 Z" fill="url(#gHiSoft)"/>
-    <g fill="#CBD5E1">
-      <rect x="17" y="30" width="6" height="4.6" rx="1.3"/>
-      <rect x="27" y="30" width="6" height="4.6" rx="1.3"/>
-      <rect x="37" y="30" width="6" height="4.6" rx="1.3"/>
-      <rect x="27" y="38.5" width="6" height="4.6" rx="1.3"/>
-      <rect x="37" y="38.5" width="6" height="4.6" rx="1.3"/>
+  <!-- 数值分配：环形占比图 + %（亮蓝大扇区 / 深蓝 / 青绿，扇区间留白缝，中心白圆放 % 符号） -->
+  <symbol id="ic-allocate" viewBox="0 0 64 64">
+    <ellipse cx="32" cy="56" rx="14" ry="2.6" fill="#0d1b2a" opacity=".12"/>
+    <path d="M34.94 6.17 A26 26 0 1 1 7.81 41.53 L19.44 36.95 A13.5 13.5 0 1 0 33.53 18.59 Z" fill="#2E9BD6"/>
+    <path d="M7.34 40.25 A26 26 0 0 1 7.34 23.75 L19.20 27.72 A13.5 13.5 0 0 0 19.20 36.28 Z" fill="#52D1C2"/>
+    <path d="M7.81 22.47 A26 26 0 0 1 33.6 6.05 L32.83 18.53 A13.5 13.5 0 0 0 19.44 27.05 Z" fill="#1D4E89"/>
+    <circle cx="32" cy="32" r="13" fill="#fff"/>
+    <g fill="none" stroke="#1D4E89" stroke-width="3" stroke-linecap="round">
+      <circle cx="25.4" cy="25.4" r="3.4"/>
+      <circle cx="38.6" cy="38.6" r="3.4"/>
     </g>
-    <rect x="17" y="38.5" width="6" height="4.6" rx="1.3" fill="url(#gDt)"/>
+    <line x1="39.2" y1="23.4" x2="24.8" y2="40.6" stroke="#1D4E89" stroke-width="3" stroke-linecap="round"/>
   </symbol>
 
   <!-- ⑨ 装柜大师：左「产品规格」（可多款混装）/ 右「Canvas 3D 实时预演」，下方三种柜型结果 -->
@@ -15951,6 +15942,7 @@ init();
 // ⚠️ 每次发版要在 CHANGELOG 最上面加一条 {d:'YYYY-MM-DD', t:'本版改了什么（简述）'}，日期用当天。
 (function () {
   var CHANGELOG = [
+    { d: '2026-12-11t', t: '数值分配换新图标：环形占比图 + %（亮蓝/深蓝/青绿三扇区），替换原 🧮 emoji；顺便清掉已无引用的旧「日期计算」图标 sprite' },
     { d: '2026-12-11s', t: '数值分配：占比显示保留 1 位小数（原 4 位太长，如 26.3158% → 26.3%）；计算仍按全精度，只精简显示' },
     { d: '2026-12-11r', t: '数值分配：「✓ 已平分」徽章只在点过「一键平均」后显示；手动把各份填满总数时不再显示（那不是平分的结果），一旦手动改动就消失' },
     { d: '2026-12-11q', t: '数值分配改为全手动：打开时数值空白不再自动平分，填一份只算这一份的占比、绝不自动改动其他份；「平均分配」升级为「一键平均」按钮（点一下才把剩余平分，锁定份不动）；修复名称框超宽压到数值框的叠压问题，并清理渲染高度为 0 的隐形进度条' },
