@@ -973,6 +973,11 @@
   }
   .fs-cp { border: 1px solid var(--border); background: #fff; border-radius: 5px; padding: 2px 7px; font-size: 11px; cursor: pointer; font-family: inherit; color: var(--text-light); margin-left: 5px; }
   .fs-cp:hover { border-color: #3498db; color: #3498db; }
+  .fs-dl { border: 1px solid #3498db; background: #eaf4fd; border-radius: 5px; padding: 2px 7px; font-size: 11px; cursor: pointer; font-family: inherit; color: #2471a3; margin-left: 5px; }
+  .fs-dl:hover { background: #d6eaf8; color: #1a5d8a; }
+  .fs-dl[disabled] { opacity: .5; cursor: not-allowed; }
+  .fs-srv { width: 220px; font-family: inherit; font-size: 12px; padding: 4px 7px; border: 1px solid var(--border); border-radius: 5px; color: var(--text); }
+  .fs-srv:focus { outline: none; border-color: #3498db; }
   .fs-mark { background: #ffe9a8; color: #7a5200; border-radius: 2px; }
   .fs-stat { font-size: 12px; color: var(--text-light); margin-top: 9px; min-height: 17px; }
   .fs-more-box { margin-top: 10px; text-align: center; }
@@ -14829,6 +14834,7 @@ function buildToolFrameSearch() {
       <select class="fs-sel" id="fsExt"><option value="">全部类型</option></select>
       <select class="fs-sel" id="fsSort"><option value="rel">按相关度</option><option value="time">按修改时间</option><option value="size">按大小</option></select>
       <button class="cu-mini" id="fsCsv">导出 CSV</button>
+      <input class="fs-srv" id="fsSrv" placeholder="图库服务地址，如 http://192.168.1.50:8770" title="图片中转服务地址（archive_server.py 跑在哪台机器就填哪台的 IP）。填了之后每条结果才能点「下载」">
       <label class="cu-mini" style="cursor:pointer" title="本地直接打开看板（file://）读不到 json，用这个按钮选 frame-index.json">📄 载入档案<input type="file" id="fsFile" accept=".json,application/json" style="display:none"></label>
     </div>
     <div class="fs-stat" id="fsStat">正在载入档案…</div>
@@ -14838,6 +14844,17 @@ function buildToolFrameSearch() {
   const $ = (id) => box.querySelector('#' + id);
   const PAGE = 60, CAP = 30000;
   let res = [], shown = 0, terms = [], timer = null;
+
+  // 图库中转服务地址：填一次记在本地，下次自动带上（各电脑各存各的）
+  const SRV_KEY = 'fs_archive_srv';
+  function srvBase() {
+    let v = ($('fsSrv') && $('fsSrv').value || '').trim().replace(/\/+$/, '');
+    if (!v) { try { v = localStorage.getItem(SRV_KEY) || ''; } catch (e) { } }
+    return v;
+  }
+  function saveSrv(v) { try { localStorage.setItem(SRV_KEY, v); } catch (e) { } }
+  try { if ($('fsSrv') && !$('fsSrv').value) $('fsSrv').value = localStorage.getItem(SRV_KEY) || ''; } catch (e) { }
+  $('fsSrv').onchange = function () { saveSrv($('fsSrv').value.trim()); };
 
   function status(txt, isErr) {
     const s = $('fsStat');
@@ -14856,6 +14873,26 @@ function buildToolFrameSearch() {
       return navigator.clipboard.writeText(t).catch(fb);
     }
     fb(); return Promise.resolve();
+  }
+  // 下载单张：按「服务地址 / 档案id / 相对路径」拼 URL，走中转服务取原图。
+  // 只在点按钮这一刻才发生网络/磁盘 IO，平时列表渲染零开销。
+  function fsDownload(i, btn) {
+    const base = srvBase();
+    if (!base) {
+      status('还没配图库服务地址：请在顶部输入框填 archive_server.py 所在机器的地址（如 http://192.168.1.50:8770）', true);
+      return;
+    }
+    const dir = FS_DIRS[FS_DI[i]] || '';
+    const rel = (dir ? dir + '/' : '') + FS_NM[i];
+    const archId = FS_CUR ? FS_CUR.id : 'ztk';
+    const url = base + '/' + archId + '/' + rel.split('/').map(function (s) { return encodeURIComponent(s); }).join('/');
+    const old = btn.textContent;
+    btn.textContent = '下载中…'; btn.disabled = true;
+    const a = document.createElement('a');
+    a.href = url; a.download = FS_NM[i]; a.rel = 'noopener';
+    document.body.appendChild(a); a.click(); a.remove();
+    // 下载是浏览器行为、拿不到成败回调，短暂反馈后复位即可（真正失败时服务端 404 会体现在浏览器下载项里）
+    setTimeout(function () { btn.textContent = old; btn.disabled = false; }, 900);
   }
   function fillTabs() {
     $('fsTabs').innerHTML = FS_ARCHIVES.map(function (a) {
@@ -14907,7 +14944,7 @@ function buildToolFrameSearch() {
       '<div><div class="fs-nm">' + fsMark(FS_NM[i], terms) + '</div>' +
       '<div class="fs-pth">📁 ' + fsEsc(dir || '（根目录）') + '</div></div>' +
       '<div class="fs-meta">' + fmtKB(FS_SZ[i]) + ' · ' + fsDayToStr(FS_DY[i]) +
-      '<div class="fs-btns"><button class="fs-cp" data-cp="full">复制完整路径</button></div></div></div>';
+      '<div class="fs-btns"><button class="fs-cp" data-cp="full">复制完整路径</button><button class="fs-dl" data-dl="1">下载</button></div></div></div>';
   }
   function renderMore() {
     const list = $('fsList'), more = $('fsMoreBox');
@@ -15021,7 +15058,16 @@ function buildToolFrameSearch() {
     fr.readAsText(f, 'utf-8');
   };
   $('fsList').onclick = function (e) {
-    const b = e.target.closest ? e.target.closest('.fs-cp') : null;
+    const t = e.target;
+    // 下载按钮：只在点击那一刻去取图，平时列表/搜索/滚动零开销
+    const dl = t.closest ? t.closest('.fs-dl') : null;
+    if (dl) {
+      const row = dl.closest('.fs-row');
+      const i = parseInt(row.getAttribute('data-i'), 10);
+      fsDownload(i, dl);
+      return;
+    }
+    const b = t.closest ? t.closest('.fs-cp') : null;
     if (!b) return;
     const row = b.closest('.fs-row');
     const i = parseInt(row.getAttribute('data-i'), 10);
@@ -15942,6 +15988,7 @@ init();
 // ⚠️ 每次发版要在 CHANGELOG 最上面加一条 {d:'YYYY-MM-DD', t:'本版改了什么（简述）'}，日期用当天。
 (function () {
   var CHANGELOG = [
+    { d: '2026-12-22a', t: '框条档案检索新增「下载」：每条结果多一个下载按钮，点一下经中转服务取原图（只在点击时才读图，列表/搜索/滚动零开销）；顶部加图库服务地址输入框（填一次本地记住）。配套新增 archive_server.py 中转服务（零依赖，跑在能访问 NAS 的机器上）' },
     { d: '2026-12-11t', t: '数值分配换新图标：环形占比图 + %（亮蓝/深蓝/青绿三扇区），替换原 🧮 emoji；顺便清掉已无引用的旧「日期计算」图标 sprite' },
     { d: '2026-12-11s', t: '数值分配：占比显示保留 1 位小数（原 4 位太长，如 26.3158% → 26.3%）；计算仍按全精度，只精简显示' },
     { d: '2026-12-11r', t: '数值分配：「✓ 已平分」徽章只在点过「一键平均」后显示；手动把各份填满总数时不再显示（那不是平分的结果），一旦手动改动就消失' },
