@@ -14850,6 +14850,8 @@ function buildToolFrameSearch() {
   // ⚠️ 本机 IP 可能随网络变化（DHCP），若换了网络需重新填。
   const SRV_KEY = 'fs_archive_srv';
   const SRV_DEFAULT = 'http://10.12.40.162:8770';
+  // 已失效的旧默认地址：本地若还存着这些，自动纠正成新默认（否则点下载会打旧地址、502 没反应）
+  const SRV_STALE = ['http://192.168.80.2:8770', '192.168.80.2:8770'];
   function srvBase() {
     let v = ($('fsSrv') && $('fsSrv').value || '').trim().replace(/\/+$/, '');
     if (!v) { try { v = localStorage.getItem(SRV_KEY) || ''; } catch (e) { } }
@@ -14857,9 +14859,15 @@ function buildToolFrameSearch() {
     return v;
   }
   function saveSrv(v) { try { localStorage.setItem(SRV_KEY, v); } catch (e) { } }
+  // 旧地址迁移：本地存的是失效旧地址时，纠正为当前默认，并同步回显到输入框
   try {
+    let saved = ''; try { saved = localStorage.getItem(SRV_KEY) || ''; } catch (e) { }
+    const normSaved = (saved || '').trim().replace(/\/+$/, '');
+    if (SRV_STALE.indexOf(normSaved) >= 0) {
+      saveSrv(SRV_DEFAULT);
+      saved = SRV_DEFAULT;
+    }
     if ($('fsSrv') && !$('fsSrv').value) {
-      let saved = ''; try { saved = localStorage.getItem(SRV_KEY) || ''; } catch (e) { }
       $('fsSrv').value = saved || SRV_DEFAULT;
     }
   } catch (e) { }
@@ -16001,6 +16009,7 @@ init();
 // ⚠️ 每次发版要在 CHANGELOG 最上面加一条 {d:'YYYY-MM-DD', t:'本版改了什么（简述）'}，日期用当天。
 (function () {
   var CHANGELOG = [
+    { d: '2026-12-22f', t: '框条档案下载：本地若还存着旧服务地址 192.168.80.2:8770（已失效），打开时自动纠正为当前默认地址，避免点下载打旧地址、502 没反应' },
     { d: '2026-12-22e', t: '框条档案下载改为直接触发浏览器下载（去掉 fetch 内网探测）：看板是 https 公网站点，Chrome 的「本地网络访问限制」会拦截 https 页面发往内网 http 地址的 fetch/Image/iframe 子资源请求（报 ERR_BLOCKED_BY_LOCAL_NETWORK_ACCESS_CHECKS），导致内网也被误判成外网；而 <a download> 是下载导航、不受拦截，能正常下。下载服务默认地址改为本机 10.12.40.162:8770' },
     { d: '2026-12-22d', t: '框条档案下载加内网探测：点「下载」先探测图库中转服务是否可达，连得上内网才下载；外网（连不上 192.168.80.2:8770）时给出明确提示「图片存放在公司内网，外网无法下载」，不再静默失败' },
     { d: '2026-12-22c', t: '框条档案检索：结果里原来显示「（根目录）」的位置，改为直接显示文件的完整路径（与「复制完整路径」一致），一眼看出文件在哪' },
