@@ -32,12 +32,20 @@ import mimetypes
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from urllib.parse import unquote, urlparse
 
-# 档案共享根目录（改这里即可）。
-# 默认指向常开服务器 192.168.80.2 上的共享盘「英科再生2」（Windows 服务器，UNC 路径）。
-#   - 本服务就跑在 192.168.80.2 上时，直接用下面的 UNC 路径（无需挂载盘符）；
-#   - 若部署在 macOS 本机（NAS 挂载为 /Volumes/英科再生2），改成挂载路径 /Volumes/英科再生2/MARKETING/14.市场部内部文件；
-#   - 若服务器已把共享盘挂成盘符/挂载点，改成对应本地路径即可。
-BASE = "//192.168.80.2/英科再生2/MARKETING/14.市场部内部文件"
+# 档案共享根目录（自动适配，也可用环境变量 FRAME_ARCHIVE_BASE 覆盖）。
+# 适配规则：
+#   - 若设置了环境变量 FRAME_ARCHIVE_BASE，直接用它（优先级最高）；
+#   - 否则若本机挂载了 /Volumes/英科再生2（macOS 已挂载 NAS），用挂载路径；
+#   - 否则回退到 Windows 服务器 UNC 路径（服务直接跑在 192.168.80.2 上时用）。
+_BASE_ENV = os.environ.get("FRAME_ARCHIVE_BASE", "").strip()
+_BASE_VOL = "/Volumes/英科再生2/MARKETING/14.市场部内部文件"
+_BASE_UNC = "//192.168.80.2/英科再生2/MARKETING/14.市场部内部文件"
+if _BASE_ENV:
+    BASE = _BASE_ENV
+elif os.path.isdir("/Volumes/英科再生2"):
+    BASE = _BASE_VOL
+else:
+    BASE = _BASE_UNC
 
 # 与看板 board-site/index.html 的 FS_ARCHIVES 一一对应（id 必须一致）
 ARCHIVES = {
