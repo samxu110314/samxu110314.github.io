@@ -32,7 +32,11 @@ import mimetypes
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from urllib.parse import unquote, urlparse
 
-BASE = "/Volumes/英科再生2/MARKETING/14.市场部内部文件"
+# 档案共享根目录（改这里即可）。
+# 默认指向常开服务器 192.168.80.2 上的共享盘「英科再生2」。
+#   - 本服务就跑在 192.168.80.2 上时，可直接用 UNC 路径（无需挂载盘符）；
+#   - 若服务器已把共享盘挂成某个盘符/挂载点，改成对应本地路径也行，例如 Z:/英科再生2/...。
+BASE = "//192.168.80.2/英科再生2/MARKETING/14.市场部内部文件"
 
 # 与看板 board-site/index.html 的 FS_ARCHIVES 一一对应（id 必须一致）
 ARCHIVES = {

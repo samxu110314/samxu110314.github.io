@@ -14834,7 +14834,7 @@ function buildToolFrameSearch() {
       <select class="fs-sel" id="fsExt"><option value="">全部类型</option></select>
       <select class="fs-sel" id="fsSort"><option value="rel">按相关度</option><option value="time">按修改时间</option><option value="size">按大小</option></select>
       <button class="cu-mini" id="fsCsv">导出 CSV</button>
-      <input class="fs-srv" id="fsSrv" placeholder="图库服务地址，如 http://192.168.1.50:8770" title="图片中转服务地址（archive_server.py 跑在哪台机器就填哪台的 IP）。填了之后每条结果才能点「下载」">
+      <input class="fs-srv" id="fsSrv" placeholder="图库服务地址，默认 http://192.168.80.2:8770" title="图片中转服务地址。默认指向常开服务器 192.168.80.2:8770，一般不用改；若服务换了机器，改成那台的地址即可">
       <label class="cu-mini" style="cursor:pointer" title="本地直接打开看板（file://）读不到 json，用这个按钮选 frame-index.json">📄 载入档案<input type="file" id="fsFile" accept=".json,application/json" style="display:none"></label>
     </div>
     <div class="fs-stat" id="fsStat">正在载入档案…</div>
@@ -14845,15 +14845,23 @@ function buildToolFrameSearch() {
   const PAGE = 60, CAP = 30000;
   let res = [], shown = 0, terms = [], timer = null;
 
-  // 图库中转服务地址：填一次记在本地，下次自动带上（各电脑各存各的）
+  // 图库中转服务地址：默认指向常开服务器 192.168.80.2（跑 archive_server.py）。
+  // 用户可自行改填别的地址，改过之后记在本地、优先于默认值（各电脑各存各的）。
   const SRV_KEY = 'fs_archive_srv';
+  const SRV_DEFAULT = 'http://192.168.80.2:8770';
   function srvBase() {
     let v = ($('fsSrv') && $('fsSrv').value || '').trim().replace(/\/+$/, '');
     if (!v) { try { v = localStorage.getItem(SRV_KEY) || ''; } catch (e) { } }
+    if (!v) v = SRV_DEFAULT;
     return v;
   }
   function saveSrv(v) { try { localStorage.setItem(SRV_KEY, v); } catch (e) { } }
-  try { if ($('fsSrv') && !$('fsSrv').value) $('fsSrv').value = localStorage.getItem(SRV_KEY) || ''; } catch (e) { }
+  try {
+    if ($('fsSrv') && !$('fsSrv').value) {
+      let saved = ''; try { saved = localStorage.getItem(SRV_KEY) || ''; } catch (e) { }
+      $('fsSrv').value = saved || SRV_DEFAULT;
+    }
+  } catch (e) { }
   $('fsSrv').onchange = function () { saveSrv($('fsSrv').value.trim()); };
 
   function status(txt, isErr) {
@@ -14879,7 +14887,7 @@ function buildToolFrameSearch() {
   function fsDownload(i, btn) {
     const base = srvBase();
     if (!base) {
-      status('还没配图库服务地址：请在顶部输入框填 archive_server.py 所在机器的地址（如 http://192.168.1.50:8770）', true);
+      status('没有可用的图库服务地址：请在顶部输入框填 archive_server.py 所在机器的地址', true);
       return;
     }
     const dir = FS_DIRS[FS_DI[i]] || '';
@@ -15988,6 +15996,7 @@ init();
 // ⚠️ 每次发版要在 CHANGELOG 最上面加一条 {d:'YYYY-MM-DD', t:'本版改了什么（简述）'}，日期用当天。
 (function () {
   var CHANGELOG = [
+    { d: '2026-12-22b', t: '框条档案检索下载：默认直连常开服务器 192.168.80.2:8770，不用每个人填服务地址即可点「下载」取图（服务地址仍可自行改填，改过则优先）；服务端 archive_server.py 默认读取服务器共享盘 //192.168.80.2/英科再生2' },
     { d: '2026-12-22a', t: '框条档案检索新增「下载」：每条结果多一个下载按钮，点一下经中转服务取原图（只在点击时才读图，列表/搜索/滚动零开销）；顶部加图库服务地址输入框（填一次本地记住）。配套新增 archive_server.py 中转服务（零依赖，跑在能访问 NAS 的机器上）' },
     { d: '2026-12-11t', t: '数值分配换新图标：环形占比图 + %（亮蓝/深蓝/青绿三扇区），替换原 🧮 emoji；顺便清掉已无引用的旧「日期计算」图标 sprite' },
     { d: '2026-12-11s', t: '数值分配：占比显示保留 1 位小数（原 4 位太长，如 26.3158% → 26.3%）；计算仍按全精度，只精简显示' },
