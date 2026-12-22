@@ -14891,12 +14891,11 @@ function buildToolFrameSearch() {
     }
     fb(); return Promise.resolve();
   }
-  // 下载单张：直接触发浏览器下载（<a download>）。
-  // ⚠️ 不能先用 fetch 探测内网可达性：看板是 https 公网站点，Chrome 的「本地网络访问限制」
-  //   （Local Network Access）会拦截 https 页面发往 http://10.x / 192.168.x / localhost 的
-  //   子资源请求（fetch/Image/iframe 都会报 ERR_BLOCKED_BY_LOCAL_NETWORK_ACCESS_CHECKS），
-  //   但 <a download> 是浏览器下载导航、不在拦截范围，所以内网能正常下。
-  //   因此这里不做探测，直接下载；外网点下载会静默失败（浏览器下载个错误文件或无反应）。
+  // 下载单张：直接导航到下载地址触发下载（location.href，服务端已返回 Content-Disposition: attachment）。
+  // ⚠️ 关键：看板是 https 公网站点，Chrome 158 起对「https 页面用 <a download> 指向 http 内网地址」
+  //   会静默拦截下载保存（network 里请求 200 OK、但没有 download 事件、点了没反应）。
+  //   实测 <a download> / window.open 都被拦，而 location.href 直接导航能正常触发下载
+  //   （浏览器根据服务端的 Content-Disposition: attachment 把响应当下载，页面不跳走）。
   // 只在点按钮这一刻才发生网络/磁盘 IO，平时列表渲染零开销。
   function fsDownload(i, btn) {
     const base = srvBase();
@@ -14910,11 +14909,10 @@ function buildToolFrameSearch() {
     const url = base + '/' + archId + '/' + rel.split('/').map(function (s) { return encodeURIComponent(s); }).join('/');
     const old = btn.textContent;
     btn.textContent = '下载中…'; btn.disabled = true;
-    const a = document.createElement('a');
-    a.href = url; a.download = FS_NM[i]; a.rel = 'noopener';
-    document.body.appendChild(a); a.click(); a.remove();
+    // 直接导航触发下载（服务端 Content-Disposition: attachment 会让浏览器下载而非跳转）
+    location.href = url;
     // 下载是浏览器行为、拿不到成败回调，短暂反馈后复位即可（真正失败时服务端 404 会体现在浏览器下载项里）
-    setTimeout(function () { btn.textContent = old; btn.disabled = false; }, 900);
+    setTimeout(function () { btn.textContent = old; btn.disabled = false; }, 1500);
   }
   function fillTabs() {
     $('fsTabs').innerHTML = FS_ARCHIVES.map(function (a) {
@@ -16009,6 +16007,7 @@ init();
 // ⚠️ 每次发版要在 CHANGELOG 最上面加一条 {d:'YYYY-MM-DD', t:'本版改了什么（简述）'}，日期用当天。
 (function () {
   var CHANGELOG = [
+    { d: '2026-12-22g', t: '框条档案下载改用 location.href 直接导航触发（不再用 <a download>）：Chrome 158 起对 https 页面 <a download> 指向 http 内网地址会静默拦截下载保存（network 显示 200 但无下载、点了没反应），location.href 直接导航能正常触发下载（服务端已返回 Content-Disposition: attachment）' },
     { d: '2026-12-22f', t: '框条档案下载：本地若还存着旧服务地址 192.168.80.2:8770（已失效），打开时自动纠正为当前默认地址，避免点下载打旧地址、502 没反应' },
     { d: '2026-12-22e', t: '框条档案下载改为直接触发浏览器下载（去掉 fetch 内网探测）：看板是 https 公网站点，Chrome 的「本地网络访问限制」会拦截 https 页面发往内网 http 地址的 fetch/Image/iframe 子资源请求（报 ERR_BLOCKED_BY_LOCAL_NETWORK_ACCESS_CHECKS），导致内网也被误判成外网；而 <a download> 是下载导航、不受拦截，能正常下。下载服务默认地址改为本机 10.12.40.162:8770' },
     { d: '2026-12-22d', t: '框条档案下载加内网探测：点「下载」先探测图库中转服务是否可达，连得上内网才下载；外网（连不上 192.168.80.2:8770）时给出明确提示「图片存放在公司内网，外网无法下载」，不再静默失败' },
