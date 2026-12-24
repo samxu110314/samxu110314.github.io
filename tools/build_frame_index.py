@@ -28,15 +28,20 @@ import json
 import time
 import argparse
 from datetime import datetime
+from concurrent.futures import ThreadPoolExecutor
 
 BASE = "/Volumes/英科再生2/MARKETING/14.市场部内部文件"
+# 展会资料不在「14.市场部内部文件」下，单独一条根（见 build_one 对 multi 的处理）
+EXPO_BASE = "/Volumes/英科再生2/MARKETING/10.展会推广"
 
 # 档案注册表：id 要和看板 FS_ARCHIVES 里的 id 一致；root 不存在时自动跳过（不报错）
+# multi = 多个子目录合并扫描：这里展会只收 2022~2027 年，用 6 个「<年>年展会」子目录。
 ARCHIVES = [
     {"id": "zlk",  "name": "框条新品资料库", "root": BASE + "/框条新品资料库", "out": "frame-index.json"},
     {"id": "ztk",  "name": "框条总图库",     "root": BASE + "/框条段样总图/框条总图(上海+山东)", "out": "gallery-index.json"},
-    {"id": "zhjs", "name": "展会资料检索",       "root": BASE + "/展会检索",       "out": "expo-index.json"},
-    {"id": "dhly", "name": "框条大货留样",       "root": BASE + "/框条大货新品留样", "out": "sample-index.json"},
+    {"id": "zhjs", "name": "展会资料检索",   "root": EXPO_BASE, "out": "expo-index.json",
+     "multi": ["2022年展会", "2023年展会", "2024年展会", "2025年展会", "2026年展会", "2027年展会"]},
+    {"id": "dhly", "name": "框条大货留样",   "root": BASE + "/框条大货新品留样", "out": "sample-index.json"},
 ]
 
 # mtime 用「距 2020-01-01 的天数」存，比 10 位时间戳省一半字节
@@ -45,13 +50,23 @@ EPOCH = datetime(2020, 1, 1).timestamp()
 # 这些是系统/缩略图垃圾，不进档案
 SKIP_NAMES = {".DS_Store", "Thumbs.db", "._.DS_Store", "desktop.ini", "Icon\r"}
 SKIP_PREFIX = ("._", "~$")
+# RAW 相机原始格式，体积大、浏览器不能直接预览/下载意义不大，排除（用户指定 2026-12-24）
+SKIP_EXT = {".cr2", ".arw", ".nef"}
 
 
-def scan(root):
-    """遍历目录树，返回 (dirs 列表, 文件条目列表, 文件数)"""
+def scan(root, subdirs=None):
+    """遍历目录树，返回 (dirs 列表, 文件条目列表, 文件数)。
+
+    subdirs=None：扫整棵 root。
+    subdirs=[...]：只扫 root 下这几个子目录，并把「子目录名」作为相对路径前缀拼进 dirs，
+      这样下载时能正确拼回 root/<子目录>/... 的磁盘路径。
+
+    性能说明（2026-12-24）：NAS(SMB) 上逐文件 os.stat 每个约 11ms（网络往返），
+    7 万文件串行要 10+ 分钟。这里两阶段：先纯遍历收集 (dirIdx, filename, fullpath)，
+    再用线程池并发 stat（IO 密集，16 线程能把首轮缩到 ~1 分钟内）。
+    """
     dir_index = {}
     dirs = []
-    files = []
     n = 0
 
     def dir_id(rel):
@@ -61,24 +76,40 @@ def scan(root):
         dirs.append(rel)
         return dir_index[rel]
 
-    for dirpath, dirnames, filenames in os.walk(root):
-        dirnames.sort()
-        rel_dir = os.path.relpath(dirpath, root)
-        rel_dir = "" if rel_dir == "." else rel_dir.replace(os.sep, "/")
-        d_id = dir_id(rel_dir)
-        for fn in filenames:
-            if fn in SKIP_NAMES or fn.startswith(SKIP_PREFIX):
-                continue
-            full = os.path.join(dirpath, fn)
-            try:
-                st = os.stat(full)
-                size = st.st_size
-                day = int((st.st_mtime - EPOCH) // 86400)
-            except OSError:
-                size, day = 0, 0
-            files.append([d_id, fn, size, day])
-            n += 1
+    # 阶段一：纯遍历，只收集目录映射和文件路径（不做 stat）
+    pending = []   # (dirIdx, filename, fullpath)
+    for top, prefix in ([(_t, _p) for _t, _p in
+                         ([(os.path.join(root, sd), sd) for sd in subdirs] if subdirs
+                          else [(root, "")])]):
+        if not os.path.isdir(top):
+            continue
+        for dirpath, dirnames, filenames in os.walk(top):
+            dirnames.sort()
+            rel_dir = os.path.relpath(dirpath, top)
+            rel_dir = "" if rel_dir == "." else rel_dir.replace(os.sep, "/")
+            key = (prefix + "/" + rel_dir).strip("/") if prefix else rel_dir
+            d_id = dir_id(key)
+            for fn in filenames:
+                if fn in SKIP_NAMES or fn.startswith(SKIP_PREFIX):
+                    continue
+                if os.path.splitext(fn)[1].lower() in SKIP_EXT:
+                    continue
+                pending.append((d_id, fn, os.path.join(dirpath, fn)))
 
+    # 阶段二：并发 stat（IO 密集）
+    def stat_one(item):
+        d_id, fn, full = item
+        try:
+            st = os.stat(full)
+            return (d_id, fn, st.st_size, int((st.st_mtime - EPOCH) // 86400))
+        except OSError:
+            return (d_id, fn, 0, 0)
+
+    files = [list(x) for x in pending]
+    if pending:
+        with ThreadPoolExecutor(max_workers=16) as ex:
+            files = [list(x) for x in ex.map(stat_one, pending)]
+    n = len(files)
     return dirs, files, n
 
 
@@ -89,7 +120,7 @@ def build_one(arch, out_path, dry=False):
     if not os.path.isdir(root):
         return {"id": arch["id"], "name": arch["name"], "ok": False,
                 "skip": "根目录不存在（未挂载或尚未创建）", "root": root}
-    dirs, files, total = scan(root)
+    dirs, files, total = scan(root, arch.get("multi"))
     secs = round(time.time() - t0, 1)
 
     payload = {

@@ -43,6 +43,10 @@ _BASE_VOL = "/Volumes/英科再生2/MARKETING/14.市场部内部文件"
 _BASE_UNC = "//192.168.80.2/英科再生2/MARKETING/14.市场部内部文件"
 _VOL_MOUNT = "/Volumes/英科再生2"
 
+# 展会资料单独一条根（不在「14.市场部内部文件」下）
+_EXPO_VOL = "/Volumes/英科再生2/MARKETING/10.展会推广"
+_EXPO_UNC = "//192.168.80.2/英科再生2/MARKETING/10.展会推广"
+
 
 def current_base():
     """当前该用哪个根：环境变量 > 已挂载的 NAS > UNC 回退（Windows 服务器部署用）。"""
@@ -53,18 +57,30 @@ def current_base():
     return _BASE_UNC
 
 
+def current_expo_base():
+    """展会档案的根（同样按 NAS 是否挂载动态判定）。"""
+    if _BASE_ENV:
+        return _BASE_ENV  # 环境变量只覆盖主根，展会仍按挂载判定更稳，但保留一致性
+    if os.path.isdir(_VOL_MOUNT):
+        return _EXPO_VOL
+    return _EXPO_UNC
+
+
 # 与看板 board-site/index.html 的 FS_ARCHIVES 一一对应（id 必须一致）
 # sub = 相对根的子目录；root 由 arch_root() 动态拼，不写死。
+# 展会资料不在「14.市场部内部文件」下，用独立的 base（见 _EXPO_BASE 与 arch_root 的 expo 分支）。
 ARCHIVES = {
     "zlk":  {"name": "框条新品资料库", "sub": "框条新品资料库"},
     "ztk":  {"name": "框条总图库",     "sub": "框条段样总图/框条总图(上海+山东)"},
-    "zhjs": {"name": "展会资料检索",   "sub": "展会检索"},
+    "zhjs": {"name": "展会资料检索",   "sub": "展会推广"},
     "dhly": {"name": "框条大货留样",   "sub": "框条大货新品留样"},
 }
 
 
 def arch_root(arch_id):
     """某个档案当前的根目录（每次调用都重新判定，NAS 挂载后自动恢复）。"""
+    if arch_id == "zhjs":
+        return current_expo_base()
     return current_base() + "/" + ARCHIVES[arch_id]["sub"]
 
 
