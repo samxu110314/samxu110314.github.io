@@ -27,33 +27,45 @@
 import os
 import sys
 import json
+import time
 import argparse
 import mimetypes
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from urllib.parse import unquote, urlparse
 
-# 档案共享根目录（自动适配，也可用环境变量 FRAME_ARCHIVE_BASE 覆盖）。
-# 适配规则：
-#   - 若设置了环境变量 FRAME_ARCHIVE_BASE，直接用它（优先级最高）；
-#   - 否则若本机挂载了 /Volumes/英科再生2（macOS 已挂载 NAS），用挂载路径；
-#   - 否则回退到 Windows 服务器 UNC 路径（服务直接跑在 192.168.80.2 上时用）。
+# 档案共享根目录：每次请求时**动态判定**（不能启动时定死！）。
+# ⚠️ 关键教训（2026-12-24）：开机自启的服务往往比 NAS 挂载更早启动，
+#   启动时判定的 BASE 会永久锁死在回退路径上 —— NAS 后来挂载了也不会恢复，
+#   表现为「服务正常但所有档案 offline」。
+#   所以改成每次请求都重新判定：NAS 何时挂载，下一次请求就自动可用。
 _BASE_ENV = os.environ.get("FRAME_ARCHIVE_BASE", "").strip()
 _BASE_VOL = "/Volumes/英科再生2/MARKETING/14.市场部内部文件"
 _BASE_UNC = "//192.168.80.2/英科再生2/MARKETING/14.市场部内部文件"
-if _BASE_ENV:
-    BASE = _BASE_ENV
-elif os.path.isdir("/Volumes/英科再生2"):
-    BASE = _BASE_VOL
-else:
-    BASE = _BASE_UNC
+_VOL_MOUNT = "/Volumes/英科再生2"
+
+
+def current_base():
+    """当前该用哪个根：环境变量 > 已挂载的 NAS > UNC 回退（Windows 服务器部署用）。"""
+    if _BASE_ENV:
+        return _BASE_ENV
+    if os.path.isdir(_VOL_MOUNT):
+        return _BASE_VOL
+    return _BASE_UNC
+
 
 # 与看板 board-site/index.html 的 FS_ARCHIVES 一一对应（id 必须一致）
+# sub = 相对根的子目录；root 由 arch_root() 动态拼，不写死。
 ARCHIVES = {
-    "zlk":  {"name": "框条新品资料库", "root": BASE + "/框条新品资料库"},
-    "ztk":  {"name": "框条总图库",     "root": BASE + "/框条段样总图/框条总图(上海+山东)"},
-    "zhjs": {"name": "展会资料检索",   "root": BASE + "/展会检索"},
-    "dhly": {"name": "框条大货留样",   "root": BASE + "/框条大货新品留样"},
+    "zlk":  {"name": "框条新品资料库", "sub": "框条新品资料库"},
+    "ztk":  {"name": "框条总图库",     "sub": "框条段样总图/框条总图(上海+山东)"},
+    "zhjs": {"name": "展会资料检索",   "sub": "展会检索"},
+    "dhly": {"name": "框条大货留样",   "sub": "框条大货新品留样"},
 }
+
+
+def arch_root(arch_id):
+    """某个档案当前的根目录（每次调用都重新判定，NAS 挂载后自动恢复）。"""
+    return current_base() + "/" + ARCHIVES[arch_id]["sub"]
 
 
 def safe_rel(rel):
@@ -68,9 +80,11 @@ def read_file(arch_id, rel):
     arch = ARCHIVES.get(arch_id)
     if not arch:
         return None, "未知档案 id：" + str(arch_id)
-    root = arch["root"]
+    root = arch_root(arch_id)          # 每次请求重新判定，NAS 挂载后自动恢复
     if not os.path.isdir(root):
-        return None, "档案根目录不可访问（NAS 未挂载？）：" + root
+        if not os.path.isdir(_VOL_MOUNT):
+            return None, "NAS 未挂载：请先在访达里连接共享盘（//192.168.80.2/英科再生2）后再下载"
+        return None, "档案根目录不可访问：" + root
     full = os.path.normpath(os.path.join(root, rel))
     # 再保险一次：确保最终路径仍在 root 之内
     if not full.startswith(os.path.normpath(root) + os.sep) and full != os.path.normpath(root):
@@ -82,12 +96,16 @@ def read_file(arch_id, rel):
 
 def build_payload():
     rows = []
+    mounted = os.path.isdir(_VOL_MOUNT)
     for aid, a in ARCHIVES.items():
+        root = arch_root(aid)
         rows.append({
-            "id": aid, "name": a["name"], "root": a["root"],
-            "online": os.path.isdir(a["root"]),
+            "id": aid, "name": a["name"], "root": root,
+            "online": os.path.isdir(root),
         })
-    return {"service": "frame-archive", "version": 1, "archives": rows}
+    return {"service": "frame-archive", "version": 1,
+            "nasMounted": mounted, "base": current_base(),
+            "archives": rows}
 
 
 class H(BaseHTTPRequestHandler):
@@ -114,9 +132,16 @@ class H(BaseHTTPRequestHandler):
     def do_GET(self):
         path = urlparse(self.path).path
         if path in ("", "/"):
-            body = "<h2>框条档案图片中转服务</h2><ul>"
-            for a in build_payload()["archives"]:
-                st = "在线" if a["online"] else "⚠ 根目录不可访问（NAS 未挂载？）"
+            pl = build_payload()
+            if pl["nasMounted"]:
+                nas = "<p style='color:#1a7f37'>✅ NAS 已挂载（%s）</p>" % _VOL_MOUNT
+            else:
+                nas = ("<p style='color:#b03a2e'>⚠ NAS 未挂载：请在访达里连接共享盘 "
+                       "//192.168.80.2/英科再生2（挂载后刷新本页即自动恢复，无需重启服务）</p>")
+            body = "<h2>框条档案图片中转服务</h2>" + nas
+            body += "<p>当前根路径：<code>%s</code></p><ul>" % pl["base"]
+            for a in pl["archives"]:
+                st = "在线" if a["online"] else "⚠ 不可访问"
                 body += "<li><b>%s</b>（%s）— %s · %s</li>" % (a["name"], a["id"], st, a["root"])
             body += "</ul><p>用法：<code>/&lt;档案id&gt;/&lt;相对路径&gt;</code></p>"
             return self._send(200, body)
