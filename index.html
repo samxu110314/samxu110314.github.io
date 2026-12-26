@@ -3,7 +3,7 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
-<title>工作看板 | Work Board</title>
+<title>框条工作平台</title>
 <style>
   :root {
     --c-urgent: #e74c3c;
@@ -1630,7 +1630,7 @@
 
 <div id="loginView" class="login-wrap">
   <div class="login-card">
-    <h1>📋 工作看板</h1>
+    <h1>📋 工作平台</h1>
     <p class="login-sub">团队任务管理 · 数据独立保存</p>
     <div class="auth-tabs">
       <button class="auth-tab active" id="tabLogin">登 录</button>
@@ -1656,7 +1656,7 @@
 
   <div class="header">
     <div class="header-left">
-      <h1 id="boardTitle">📋 工作看板</h1>
+      <h1 id="boardTitle">📋 工作平台</h1>
       <div class="date" id="todayDate"></div>
     </div>
     <div class="header-right">
@@ -2167,16 +2167,16 @@ function renderBoardTitle() {
   if (!currentUser) return;
   const t = $('boardTitle');
   const custom = getBoardName(currentUser.uid);
-  const label = custom || ('📋 ' + currentUser.uid + ' 的工作看板');
+  const label = custom || ('📋 ' + currentUser.uid + ' 的工作平台');
   t.textContent = label;
   t.title = '点击修改看板名称';
   t.style.cursor = 'pointer';
-  // 浏览器标签页标题跟随看板名（去掉 emoji 前缀，避免标签页里显示乱码方块）
-  document.title = label.replace(/^[^\u4e00-\u9fa5A-Za-z0-9]+/, '') + ' | 工作看板';
+  // 浏览器标签页标题：固定为「框条工作平台」（不跟随看板名）
+  document.title = '框条工作平台';
 }
 function renameBoard(name) {
   if (!currentUser) return false;
-  const def = '📋 ' + currentUser.uid + ' 的工作看板';
+  const def = '📋 ' + currentUser.uid + ' 的工作平台';
   const v = (name || '').trim();
   setBoardName(currentUser.uid, v === def ? '' : v);
   renderBoardTitle();
@@ -15936,7 +15936,7 @@ async function init() {
   $('previewBack').onclick = backToAdmin;
   $('boardTitle').onclick = () => {
     if (!currentUser) return;
-    const def = '📋 ' + currentUser.uid + ' 的工作看板';
+    const def = '📋 ' + currentUser.uid + ' 的工作平台';
     const cur = getBoardName(currentUser.uid) || def;
     const v = window.prompt ? window.prompt('修改看板名称（留空恢复默认）：', cur) : null;
     if (v === null) return; // 取消
