@@ -1768,9 +1768,6 @@
   <div class="footer">
     <div class="footer-changelog" id="wbChangelog" title="点击展开/收起更早日志"></div>
     <div class="footer-tools">
-      <button class="tool-btn" id="exportBtn">⬇ 导出备份</button>
-      <button class="tool-btn" id="importBtn">⬆ 导入恢复</button>
-      <input type="file" id="importFile" accept="application/json" style="display:none" />
       <span id="syncStatus" class="sync-status"></span>
     </div>
   </div>
@@ -15993,13 +15990,6 @@ async function init() {
     const v = window.prompt ? window.prompt('修改看板名称（留空恢复默认）：', cur) : null;
     if (v === null) return; // 取消
     renameBoard(v);
-  };
-
-  $('exportBtn').onclick = exportData;
-  $('importBtn').onclick = () => $('importFile').click();
-  $('importFile').onchange = (e) => {
-    if (e.target.files && e.target.files[0]) importData(e.target.files[0]);
-    e.target.value = '';
   };
 
   // 后台管理 虚拟演示数据 切换
