@@ -91,6 +91,21 @@
     color: var(--text-light);
     margin-top: 4px;
   }
+  /* 假期倒计时提醒胶囊 */
+  .holiday-badge {
+    display: inline-flex; align-items: center; gap: 5px;
+    margin-left: 10px; padding: 3px 11px;
+    font-size: 12.5px; font-weight: 600; line-height: 1.5;
+    border-radius: 999px; vertical-align: 1px;
+    background: linear-gradient(180deg, #fff5e8 0%, #ffe9d0 100%);
+    color: #c96a1e; border: 1px solid #f3d3a8;
+    box-shadow: 0 1px 2px rgba(201, 106, 30, .08);
+  }
+  .holiday-badge .hb-days { color: #d35400; font-weight: 700; }
+  .holiday-badge.hb-ongoing {
+    background: linear-gradient(180deg, #e8f7ee 0%, #d4efdd 100%);
+    color: #1a7f37; border-color: #b9e3c6;
+  }
   .header-right {
     display: flex;
     align-items: center;
@@ -15924,6 +15939,40 @@ function todayFestivals(now) {
   if (sd === solarTermDay(sy, n0 + 1)) out.push(S_TERMS[n0 + 1]);
   return out;
 }
+
+// 【2026-12-26】法定节假日（国务院公布的放假区间）→ 假期倒计时提醒
+// 数据为「放假起止日」，每年国务院公布新安排后在此表更新（含调休后的实际放假区间）。
+// 注意：春节/国庆等含调休，起止日是「实际放假」的日子，不是单独节假日当天。
+const HOLIDAYS = [
+  // 2027 年（国办发明电〔2026〕10号）
+  ['2027-01-01', '2027-01-03', '元旦'],
+  ['2027-02-05', '2027-02-13', '春节'],
+  ['2027-04-03', '2027-04-05', '清明节'],
+  ['2027-05-01', '2027-05-05', '劳动节'],
+  ['2027-06-09', '2027-06-09', '端午节'],
+  ['2027-09-15', '2027-09-15', '中秋节'],
+  ['2027-10-01', '2027-10-07', '国庆节'],
+];
+// 最近的未来假期（含今天正在进行的）。返回 {name, start, end, days, ongoing}
+// days = 距假期开始还有几天（ongoing 时恒 0）；今天已过全部假期则返回 null。
+function nextHoliday(now) {
+  now = now || new Date();
+  const today = new Date(now.getFullYear(), now.getMonth(), now.getDate()).getTime();
+  let best = null;
+  for (const [s, e, name] of HOLIDAYS) {
+    const start = new Date(s + 'T00:00:00').getTime();
+    const end = new Date(e + 'T00:00:00').getTime();
+    if (today >= start && today <= end) {
+      // 正在进行中的假期
+      return { name, start, end, days: 0, ongoing: true };
+    }
+    if (start > today) {
+      const days = Math.round((start - today) / 86400000);
+      if (!best || start < best.start) best = { name, start, end, days, ongoing: false };
+    }
+  }
+  return best;
+}
 function setDate() {
   const days = ['日', '一', '二', '三', '四', '五', '六'];
   const now = new Date();
@@ -15932,7 +15981,15 @@ function setDate() {
   if (li) txt += ` · 农历${lunarYearName(li.year)}${ZODIAC[(li.year - 4) % 12]}年${(li.isLeap ? '闰' : '') + LUNAR_MONTH[li.month - 1]}月${LUNAR_DAY[li.day - 1]}`;
   const fests = todayFestivals(now);
   if (fests.length) txt += ` · 🎉 今天是 ${fests.join('、')}`;
-  $('todayDate').textContent = txt;
+  // 假期倒计时提醒：最近的法定节假日 + 还有 N 天（进行中则高亮「进行中」）
+  const hd = nextHoliday(now);
+  if (hd) {
+    const badge = hd.ongoing
+      ? `<span class="holiday-badge hb-ongoing">🎊 ${hd.name}假期进行中</span>`
+      : `<span class="holiday-badge">🎉 ${hd.name}假期 · 还有 <span class="hb-days">${hd.days}</span> 天</span>`;
+    txt += badge;
+  }
+  $('todayDate').innerHTML = txt;
 }
 
 async function init() {
@@ -16011,6 +16068,7 @@ if (typeof globalThis !== 'undefined') {
   globalThis.__WB = {
     getCOLUMNS: () => COLUMNS,
     solar2lunar, todayFestivals, lunarYearName, solarTermDay, getBoardName, setBoardName, renameBoard, renderBoardTitle,
+    nextHoliday, HOLIDAYS,
     normalizeTask, normalizeColumns,
     addColumn, renameColumn, deleteColumn, renameTask, buildTaskEl,
     revertDoneTask, enableDoneRevert, applyProgress, setStatus, inputProgress, adjustProgress,
