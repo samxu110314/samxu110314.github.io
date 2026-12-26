@@ -1195,6 +1195,11 @@
   }
   label.cp-up:hover { filter: brightness(1.05); }
   label.cp-up:active { transform: translateY(2px); box-shadow: 0 1px 0 #5c8cb8, 0 3px 8px rgba(109, 160, 212, .26); }
+  /* 拖拽文件悬停在上传按钮上时的高亮反馈 */
+  label.cp-up.drop-hot {
+    outline: 2px dashed #4a90d9; outline-offset: 3px;
+    filter: brightness(1.08);
+  }
   .sync-status { font-size: 12px; color: #2980b9; }
 </style>
 </head>
@@ -4095,6 +4100,8 @@ function buildToolCompress() {
     go.disabled = false;
   };
   dl.onclick = () => { if (resultBlob) downloadBlob(resultBlob, resultName); };
+  // 支持拖拽文件到「上传文件」按钮上（复用 bindDropImage，放下即等同于点选文件）
+  bindDropImage(box.querySelector('label.cp-up'), fileEl);
   return box;
 }
 
