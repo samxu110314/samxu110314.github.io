@@ -469,6 +469,8 @@
   }
   .tool-panel input:focus, .tool-panel textarea:focus { border-color: var(--c-sales, #3498db); }
   .tool-panel button { cursor: pointer; background: #f4f7fa; }
+  /* 压缩强度下拉：诙谐文案较长，限制宽度避免撑破面板 */
+  .tool-panel select#cpLv { max-width: 300px; }
   .tool-panel button:hover { background: #e8eef4; }
   .tool-row { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
   .tool-out { font-size: 13px; color: var(--text); font-weight: 600; }
@@ -4049,7 +4051,7 @@ function buildToolCompress() {
     <div class="cp-dropzone" id="cpDrop"><span class="cp-dz-idle">支持拖拽文件</span><span class="cp-dz-filled" style="display:none"></span></div>
     <div class="tool-row" id="cpOpts" style="margin-top:10px;display:none">
       <span style="color:var(--text-light);font-size:12px">压缩强度</span>
-      <select id="cpLv"><option value="strong">强压（文件最小，画质略降）</option><option value="mid" selected>均衡（推荐）</option><option value="light">轻压（画质优先）</option></select>
+      <select id="cpLv"><option value="strong">强压 · 乾坤大挪移：压缩功练到极致，画质甘愿走火入魔</option><option value="mid" selected>均衡 · 中庸之道：大小画质各守一方，稳中求胜</option><option value="light">轻压 · 内功护体：画质刀枪不入，压缩只点到为止</option></select>
       <button id="cpGo">开始压缩</button>
     </div>
     <div class="tool-progress" id="cpProg"></div>
