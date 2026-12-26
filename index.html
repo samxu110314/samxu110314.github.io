@@ -1172,26 +1172,29 @@
   /* 淡雅紫色立体按钮（文件压缩「下载文件」）；用 .tool-panel button.cp-dl 提升特异性，
      压过 .tool-panel button { background:#f4f7fa } 的默认灰底 */
   .tool-panel button.cp-dl {
-    background: linear-gradient(180deg, #c7b5ea 0%, #b39adf 48%, #9f86d4 100%);
+    background: linear-gradient(180deg, #b99bee 0%, #a386e4 48%, #8d6fd8 100%);
     color: #fff; border: none; border-radius: 8px; padding: 9px 20px;
-    font-size: 14px; font-weight: 600; cursor: pointer; font-family: inherit;
-    box-shadow: 0 3px 0 #8a72c0, 0 6px 14px rgba(155, 132, 210, .30);
-    text-shadow: 0 1px 1px rgba(0,0,0,.12); letter-spacing: .02em;
+    height: 38px; min-width: 128px; box-sizing: border-box;
+    display: inline-flex; align-items: center; justify-content: center; gap: 7px;
+    font-size: 14px; font-weight: 600; line-height: 1; cursor: pointer; font-family: inherit;
+    box-shadow: 0 3px 0 #7a5fc4, 0 6px 14px rgba(138, 108, 216, .32);
+    text-shadow: 0 1px 1px rgba(0,0,0,.14); letter-spacing: .02em;
     transition: transform .08s ease, box-shadow .08s ease, filter .12s ease;
   }
   .tool-panel button.cp-dl:hover { filter: brightness(1.05); }
-  .tool-panel button.cp-dl:active { transform: translateY(2px); box-shadow: 0 1px 0 #8a72c0, 0 3px 8px rgba(155, 132, 210, .25); }
+  .tool-panel button.cp-dl:active { transform: translateY(2px); box-shadow: 0 1px 0 #7a5fc4, 0 3px 8px rgba(138, 108, 216, .26); }
   /* 淡雅立体浅蓝色按钮（文件压缩「上传文件」）；label.cp-up 专属，不影响其它 cc-upload */
   label.cp-up {
-    display: inline-flex; align-items: center; gap: 7px; padding: 8px 18px;
-    border: none; border-radius: 8px; font-size: 14px; font-weight: 600; cursor: pointer;
-    font-family: inherit; color: #fff; text-shadow: 0 1px 1px rgba(0,0,0,.12);
-    background: linear-gradient(180deg, #aed6f0 0%, #93c4e6 48%, #7bb3d9 100%);
-    box-shadow: 0 3px 0 #6b9fc4, 0 6px 14px rgba(123, 179, 217, .30);
+    display: inline-flex; align-items: center; justify-content: center; gap: 7px;
+    padding: 9px 20px; height: 38px; min-width: 128px; box-sizing: border-box;
+    border: none; border-radius: 8px; font-size: 14px; font-weight: 600; line-height: 1;
+    cursor: pointer; font-family: inherit; color: #fff; text-shadow: 0 1px 1px rgba(0,0,0,.14);
+    background: linear-gradient(180deg, #a1c8ee 0%, #85b4e2 48%, #6da0d4 100%);
+    box-shadow: 0 3px 0 #5c8cb8, 0 6px 14px rgba(109, 160, 212, .32);
     transition: transform .08s ease, box-shadow .08s ease, filter .12s ease;
   }
   label.cp-up:hover { filter: brightness(1.05); }
-  label.cp-up:active { transform: translateY(2px); box-shadow: 0 1px 0 #6b9fc4, 0 3px 8px rgba(123, 179, 217, .25); }
+  label.cp-up:active { transform: translateY(2px); box-shadow: 0 1px 0 #5c8cb8, 0 3px 8px rgba(109, 160, 212, .26); }
   .sync-status { font-size: 12px; color: #2980b9; }
 </style>
 </head>
