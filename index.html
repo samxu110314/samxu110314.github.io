@@ -1195,17 +1195,27 @@
   }
   label.cp-up:hover { filter: brightness(1.05); }
   label.cp-up:active { transform: translateY(2px); box-shadow: 0 1px 0 #5c8cb8, 0 3px 8px rgba(109, 160, 212, .26); }
-  /* 上传按钮右侧的虚线拖拽框 */
+  /* 上传按钮下方的大虚线拖拽框（占满整行） */
   .cp-dropzone {
-    display: inline-flex; align-items: center; justify-content: center;
-    height: 38px; min-width: 128px; box-sizing: border-box; padding: 9px 18px;
-    border: 1.5px dashed #b6c6d8; border-radius: 8px;
+    display: flex; align-items: center; justify-content: center; gap: 12px;
+    min-height: 76px; width: 100%; box-sizing: border-box; padding: 14px 18px;
+    margin-top: 10px;
+    border: 1.5px dashed #b6c6d8; border-radius: 10px;
     color: #8a97a3; font-size: 13px; cursor: pointer; font-family: inherit;
     transition: border-color .12s ease, background .12s ease, color .12s ease;
   }
   .cp-dropzone.drop-hot {
-    border-color: #4a90d9; background: rgba(74, 144, 217, .08); color: #2f6fb0;
+    border-color: #4a90d9; background: rgba(74, 144, 217, .07); color: #2f6fb0;
   }
+  /* 已选中文件时：虚线框变成实线浅蓝、内容展示文件名/预览 */
+  .cp-dropzone.cp-has-file { border-style: solid; border-color: #b8d4ee; background: #f4f9fe; }
+  .cp-dropzone .cp-dz-idle { color: #8a97a3; }
+  .cp-dropzone .cp-dz-filled { display: flex; align-items: center; gap: 12px; width: 100%; }
+  .cp-dz-thumb { width: 56px; height: 56px; object-fit: cover; border-radius: 6px; border: 1px solid #dce6f0; background: #fff; }
+  .cp-dz-icon { font-size: 34px; line-height: 1; }
+  .cp-dz-meta { min-width: 0; }
+  .cp-dz-name { font-size: 14px; font-weight: 600; color: #1d2733; word-break: break-all; }
+  .cp-dz-size { font-size: 12px; color: #8a97a3; margin-top: 2px; }
   .sync-status { font-size: 12px; color: #2980b9; }
 </style>
 </head>
@@ -4035,7 +4045,8 @@ async function compressPptxFile(buf, quality, onProg) {
 function buildToolCompress() {
   const box = document.createElement('div');
   box.innerHTML = `<h4>🗜️ 文件压缩 <small style="color:var(--text-light);font-weight:400">（PPT / PDF / JPG / PNG）</small></h4>
-    <div class="tool-row"><label class="cp-up"><span>📁 上传文件</span><input type="file" id="cpFile" accept=".pdf,.ppt,.pptx,.jpg,.jpeg,.png" style="display:none"></label><span class="cp-dropzone" id="cpDrop">支持拖拽文件</span></div>
+    <div class="tool-row"><label class="cp-up"><span>📁 上传文件</span><input type="file" id="cpFile" accept=".pdf,.ppt,.pptx,.jpg,.jpeg,.png" style="display:none"></label></div>
+    <div class="cp-dropzone" id="cpDrop"><span class="cp-dz-idle">支持拖拽文件</span><span class="cp-dz-filled" style="display:none"></span></div>
     <div class="tool-row" id="cpOpts" style="margin-top:10px;display:none">
       <span style="color:var(--text-light);font-size:12px">压缩强度</span>
       <select id="cpLv"><option value="strong">强压（文件最小，画质略降）</option><option value="mid" selected>均衡（推荐）</option><option value="light">轻压（画质优先）</option></select>
@@ -4046,12 +4057,33 @@ function buildToolCompress() {
     <div class="t-tip">图片：重新编码压缩；PDF：逐页转图重建（适合以图片为主的样册/画册，文字类 PDF 不建议）；PPT：仅支持 .pptx（重新压缩内嵌图片）。全程在本机浏览器完成，文件不会上传</div>`;
   const fileEl = box.querySelector('#cpFile'), opts = box.querySelector('#cpOpts'), lv = box.querySelector('#cpLv');
   const prog = box.querySelector('#cpProg'), go = box.querySelector('#cpGo'), dl = box.querySelector('#cpDl'), out = box.querySelector('#cpOut');
+  const drop = box.querySelector('#cpDrop'), dzIdle = box.querySelector('.cp-dz-idle'), dzFilled = box.querySelector('.cp-dz-filled');
   let file = null, resultBlob = null, resultName = '';
+  // 更新拖拽框内容：有文件时显示文件名+大小（图片额外给缩略图预览）
+  function updateDropzone() {
+    if (!file) { dzIdle.style.display = ''; dzFilled.style.display = 'none'; drop.classList.remove('cp-has-file'); return; }
+    dzIdle.style.display = 'none'; dzFilled.style.display = '';
+    drop.classList.add('cp-has-file');
+    const nm = file.name, lower = nm.toLowerCase();
+    if (/\.(jpg|jpeg|png)$/.test(lower)) {
+      // 图片给缩略图预览 + 文件名/大小
+      const u = URL.createObjectURL(file);
+      dzFilled.innerHTML = '<img class="cp-dz-thumb" alt="预览"><div class="cp-dz-meta"><div class="cp-dz-name">' + fsEsc(file.name) + '</div><div class="cp-dz-size">' + fmtKB(file.size) + '</div></div>';
+      const img = dzFilled.querySelector('img');
+      img.onload = () => URL.revokeObjectURL(u);
+      img.src = u;
+    } else {
+      // 非图片：图标 + 文件名/大小
+      const icon = /\.pdf$/.test(lower) ? '📄' : (/\.pptx?$/.test(lower) ? '📊' : '📎');
+      dzFilled.innerHTML = '<span class="cp-dz-icon">' + icon + '</span><div class="cp-dz-meta"><div class="cp-dz-name">' + fsEsc(file.name) + '</div><div class="cp-dz-size">' + fmtKB(file.size) + '</div></div>';
+    }
+  }
   fileEl.onchange = () => {
     file = fileEl.files && fileEl.files[0];
     resultBlob = null; dl.style.display = 'none'; out.textContent = ''; prog.textContent = '';
     opts.style.display = file ? '' : 'none';
     if (file) prog.textContent = `已选择 ${file.name} · ${fmtKB(file.size)}`;
+    updateDropzone();
     fileEl.value = '';
   };
   go.onclick = async () => {
@@ -4106,8 +4138,7 @@ function buildToolCompress() {
     go.disabled = false;
   };
   dl.onclick = () => { if (resultBlob) downloadBlob(resultBlob, resultName); };
-  // 支持拖拽文件到右侧虚线框（复用 bindDropImage，放下即等同于点选文件）
-  const drop = box.querySelector('#cpDrop');
+  // 支持拖拽文件到虚线框（复用 bindDropImage，放下即等同于点选文件）
   bindDropImage(drop, fileEl);
   // 点虚线框也等同于点「上传文件」按钮（触发文件选择）
   drop.onclick = () => fileEl.click();
