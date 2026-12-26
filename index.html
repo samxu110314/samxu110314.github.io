@@ -2167,9 +2167,12 @@ function renderBoardTitle() {
   if (!currentUser) return;
   const t = $('boardTitle');
   const custom = getBoardName(currentUser.uid);
-  t.textContent = custom || ('📋 ' + currentUser.uid + ' 的工作看板');
+  const label = custom || ('📋 ' + currentUser.uid + ' 的工作看板');
+  t.textContent = label;
   t.title = '点击修改看板名称';
   t.style.cursor = 'pointer';
+  // 浏览器标签页标题跟随看板名（去掉 emoji 前缀，避免标签页里显示乱码方块）
+  document.title = label.replace(/^[^\u4e00-\u9fa5A-Za-z0-9]+/, '') + ' | 工作看板';
 }
 function renameBoard(name) {
   if (!currentUser) return false;
