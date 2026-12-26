@@ -1169,18 +1169,29 @@
   .footer-tools { margin-top: 10px; display: flex; gap: 10px; align-items: center; flex-wrap: wrap; justify-content: center; }
   .tool-btn { background: #34495e; color: #fff; border: none; border-radius: 6px; padding: 7px 14px; font-size: 13px; cursor: pointer; font-family: inherit; }
   .tool-btn:hover { background: #2c3e50; }
-  /* 紫色立体按钮（文件压缩「下载文件」）；用 .tool-panel button.cp-dl 提升特异性，
+  /* 淡雅紫色立体按钮（文件压缩「下载文件」）；用 .tool-panel button.cp-dl 提升特异性，
      压过 .tool-panel button { background:#f4f7fa } 的默认灰底 */
   .tool-panel button.cp-dl {
-    background: linear-gradient(180deg, #9d6bff 0%, #7c3aed 52%, #6a2fd6 100%);
+    background: linear-gradient(180deg, #c7b5ea 0%, #b39adf 48%, #9f86d4 100%);
     color: #fff; border: none; border-radius: 8px; padding: 9px 20px;
     font-size: 14px; font-weight: 600; cursor: pointer; font-family: inherit;
-    box-shadow: 0 3px 0 #4c1d95, 0 6px 14px rgba(124, 58, 237, .35);
-    text-shadow: 0 1px 1px rgba(0,0,0,.18); letter-spacing: .02em;
+    box-shadow: 0 3px 0 #8a72c0, 0 6px 14px rgba(155, 132, 210, .30);
+    text-shadow: 0 1px 1px rgba(0,0,0,.12); letter-spacing: .02em;
     transition: transform .08s ease, box-shadow .08s ease, filter .12s ease;
   }
-  .tool-panel button.cp-dl:hover { filter: brightness(1.07); }
-  .tool-panel button.cp-dl:active { transform: translateY(2px); box-shadow: 0 1px 0 #4c1d95, 0 3px 8px rgba(124, 58, 237, .3); }
+  .tool-panel button.cp-dl:hover { filter: brightness(1.05); }
+  .tool-panel button.cp-dl:active { transform: translateY(2px); box-shadow: 0 1px 0 #8a72c0, 0 3px 8px rgba(155, 132, 210, .25); }
+  /* 淡雅立体浅蓝色按钮（文件压缩「上传文件」）；label.cp-up 专属，不影响其它 cc-upload */
+  label.cp-up {
+    display: inline-flex; align-items: center; gap: 7px; padding: 8px 18px;
+    border: none; border-radius: 8px; font-size: 14px; font-weight: 600; cursor: pointer;
+    font-family: inherit; color: #fff; text-shadow: 0 1px 1px rgba(0,0,0,.12);
+    background: linear-gradient(180deg, #aed6f0 0%, #93c4e6 48%, #7bb3d9 100%);
+    box-shadow: 0 3px 0 #6b9fc4, 0 6px 14px rgba(123, 179, 217, .30);
+    transition: transform .08s ease, box-shadow .08s ease, filter .12s ease;
+  }
+  label.cp-up:hover { filter: brightness(1.05); }
+  label.cp-up:active { transform: translateY(2px); box-shadow: 0 1px 0 #6b9fc4, 0 3px 8px rgba(123, 179, 217, .25); }
   .sync-status { font-size: 12px; color: #2980b9; }
 </style>
 </head>
@@ -4007,7 +4018,7 @@ async function compressPptxFile(buf, quality, onProg) {
 function buildToolCompress() {
   const box = document.createElement('div');
   box.innerHTML = `<h4>🗜️ 文件压缩 <small style="color:var(--text-light);font-weight:400">（PPT / PDF / JPG / PNG）</small></h4>
-    <div class="tool-row"><label class="cc-upload"><span>📁 上传文件</span><input type="file" id="cpFile" accept=".pdf,.ppt,.pptx,.jpg,.jpeg,.png" style="display:none"></label></div>
+    <div class="tool-row"><label class="cp-up"><span>📁 上传文件</span><input type="file" id="cpFile" accept=".pdf,.ppt,.pptx,.jpg,.jpeg,.png" style="display:none"></label></div>
     <div class="tool-row" id="cpOpts" style="margin-top:10px;display:none">
       <span style="color:var(--text-light);font-size:12px">压缩强度</span>
       <select id="cpLv"><option value="strong">强压（文件最小，画质略降）</option><option value="mid" selected>均衡（推荐）</option><option value="light">轻压（画质优先）</option></select>
